@@ -178,7 +178,7 @@ function updateActivity(dt) {
   if (act.kind === 'swing') {
     const P = 1.5, ramp = Math.min(1, act.t / 1.5), end = act.n >= 20;
     const a = Math.sin(act.t * Math.PI * 2 / P) * 0.75 * (end ? Math.max(0, 1 - (act.t - act.endT) / 1.2) : ramp);
-    swing.seat.rotation.x = a;
+    swing.seat.rotation.x = -a; // rotation kring x flyttar sitsen mot -z, därför minus
     const sy = swing.pivotY - Math.cos(a) * swing.len, sz = swing.z + Math.sin(a) * swing.len;
     pos.x = swing.x; pos.z = sz; heading = 0;
     panda.position.set(pos.x, sy - 0.72, pos.z); panda.rotation.y = heading;
