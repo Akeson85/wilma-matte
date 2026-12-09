@@ -8,18 +8,27 @@
   const kidName = () => Store.s.name ? esc(Store.s.name) : 'kompis';
 
   // ---------- Mix ----------
+  // Pandan (heter Mix tills barnet döper om den i föräldravyn)
+  const mascot = () => Store.s.mascot ? esc(Store.s.mascot) : 'Mix';
+  const nm = txt => String(txt).replace(/\bMix\b/g, mascot());
   function mix(mood = 'happy', size = 120) {
-    const mouth = { happy: 'M40,70 Q60,90 80,70', oops: 'M45,78 Q60,68 75,78', think: 'M48,76 L72,76', party: 'M38,68 Q60,98 82,68' }[mood];
-    const brows = mood === 'oops' ? '<path d="M34,36 l14,4 M86,36 l-14,4" stroke="#2b2d42" stroke-width="3" stroke-linecap="round"/>' : '';
-    return `<svg class="mix mix-${mood}" width="${size}" height="${size}" viewBox="0 0 120 120" aria-label="Mix">
-      <path d="M30,30 L22,6 L44,22 Z M90,30 L98,6 L76,22 Z" fill="#7b2cbf"/>
-      <ellipse cx="60" cy="66" rx="48" ry="46" fill="#9b5de5"/>
-      <ellipse cx="60" cy="80" rx="28" ry="22" fill="#c8a2f5"/>
-      <circle cx="44" cy="52" r="13" fill="#fff"/><circle cx="76" cy="52" r="13" fill="#fff"/>
-      <circle cx="${mood === 'think' ? 48 : 46}" cy="${mood === 'think' ? 48 : 54}" r="6" fill="#2b2d42"/><circle cx="${mood === 'think' ? 80 : 78}" cy="${mood === 'think' ? 48 : 54}" r="6" fill="#2b2d42"/>
+    const mouth = { happy: 'M50,84 Q60,92 70,84', oops: 'M52,90 Q60,84 68,90', think: 'M53,88 L67,88', party: 'M47,82 Q60,100 73,82' }[mood];
+    const pupil = mood === 'think' ? [-2, -4] : [0, 0];
+    const brows = mood === 'oops' ? '<path d="M30,40 l14,6 M90,40 l-14,6" stroke="#1b1b1b" stroke-width="3" stroke-linecap="round"/>' : '';
+    return `<svg class="mix mix-${mood}" width="${size}" height="${size}" viewBox="0 0 120 120" aria-label="${mascot()}">
+      <circle cx="24" cy="28" r="17" fill="#1b1b1b"/><circle cx="96" cy="28" r="17" fill="#1b1b1b"/>
+      <circle cx="24" cy="28" r="8" fill="#555"/><circle cx="96" cy="28" r="8" fill="#555"/>
+      <ellipse cx="60" cy="66" rx="50" ry="46" fill="#fff" stroke="#1b1b1b" stroke-width="3"/>
+      <ellipse cx="40" cy="58" rx="13" ry="17" transform="rotate(-25 40 58)" fill="#1b1b1b"/>
+      <ellipse cx="80" cy="58" rx="13" ry="17" transform="rotate(25 80 58)" fill="#1b1b1b"/>
+      <circle cx="${42 + pupil[0]}" cy="${58 + pupil[1]}" r="6" fill="#fff"/><circle cx="${78 + pupil[0]}" cy="${58 + pupil[1]}" r="6" fill="#fff"/>
+      <circle cx="${43 + pupil[0]}" cy="${59 + pupil[1]}" r="3" fill="#1b1b1b"/><circle cx="${79 + pupil[0]}" cy="${59 + pupil[1]}" r="3" fill="#1b1b1b"/>
       ${brows}
-      <path d="${mouth}" stroke="#2b2d42" stroke-width="4" fill="${mood === 'party' ? '#ff8a5b' : 'none'}" stroke-linecap="round"/>
-      <ellipse cx="30" cy="70" rx="6" ry="4" fill="#ff8fab" opacity=".7"/><ellipse cx="90" cy="70" rx="6" ry="4" fill="#ff8fab" opacity=".7"/>
+      <ellipse cx="60" cy="76" rx="7" ry="5" fill="#1b1b1b"/>
+      <path d="M60,80 L60,84" stroke="#1b1b1b" stroke-width="3"/>
+      <path d="${mouth}" stroke="#1b1b1b" stroke-width="3.5" fill="${mood === 'party' ? '#ff8fab' : 'none'}" stroke-linecap="round"/>
+      <ellipse cx="28" cy="80" rx="7" ry="4" fill="#ff8fab" opacity=".75"/><ellipse cx="92" cy="80" rx="7" ry="4" fill="#ff8fab" opacity=".75"/>
+      ${mood === 'party' ? '<g transform="translate(92 6) rotate(20)"><rect x="0" y="0" width="6" height="30" rx="3" fill="#52b788"/><path d="M3,6 q12,-6 16,2 q-10,2 -16,0z M3,16 q-12,-6 -16,2 q10,2 16,0z" fill="#40916c"/></g>' : ''}
     </svg>`;
   }
   const PRAISE = ['Snyggt!', 'Rätt!', 'Toppen!', 'Wow!', 'Du tänkte smart!', 'Klockrent!', 'Bra jobbat!'];
@@ -27,7 +36,7 @@
 
   function topbar(back) {
     return `<div class="topbar">${back ? `<button class="btn ghost" data-go="${back}">← Tillbaka</button>` : '<span></span>'}
-      <span class="stars">⭐ ${Store.s.stars}</span></div>`;
+      <span class="stars">🎋 ${Store.s.stars}</span></div>`;
   }
 
   // ---------- Start ----------
@@ -36,9 +45,9 @@
     app().innerHTML = `
       <div class="home">
         <div class="hero">${mix('happy', 130)}
-          <div class="bubble"><h1>Hej ${kidName()}!</h1><p>${Store.s.startDone ? 'Vilket område vill du träna i dag?' : 'Ska vi börja med en startkoll? Då vet jag var du ska börja.'}</p></div>
+          <div class="bubble"><h1>Hej ${kidName()}!</h1><p class="hint">Jag är ${mascot()} 🐼 och jag älskar bambu och matte!</p><p>${Store.s.startDone ? 'Vilket område vill du träna i dag?' : 'Ska vi börja med en startkoll? Då vet jag var du ska börja.'}</p></div>
         </div>
-        <div class="statrow"><span class="pill">⭐ ${Store.s.stars} stjärnor</span><span class="pill">🔥 ${st} ${st === 1 ? 'dag' : 'dagar'} i rad</span><span class="pill">🏅 ${Store.s.earned.length} av 21 prov</span></div>
+        <div class="statrow"><span class="pill">🎋 ${Store.s.stars} bambu</span><span class="pill">🔥 ${st} ${st === 1 ? 'dag' : 'dagar'} i rad</span><span class="pill">🏅 ${Store.s.earned.length} av 21 prov</span></div>
         ${Store.s.startDone ? '' : '<button class="btn big primary" data-start>🚀 Gör startkollen</button>'}
         <div class="areas">
           ${A.map(a => `<button class="area" style="--c:${a.color}" data-area="${a.id}">
@@ -132,7 +141,7 @@
       if (P.attempt === 1) P.firstTryOk++;
       P.correct++;
       Store.logAnswer(t, true, P.attempt === 1, P.mode);
-      fb.innerHTML = `<div class="card good">${mix('party', 80)}<div><h3>${pick(PRAISE)}</h3><p>+${P.attempt === 1 ? 2 : 1} ⭐</p></div></div>`;
+      fb.innerHTML = `<div class="card good">${mix('party', 80)}<div><h3>${pick(PRAISE)}</h3><p>+${P.attempt === 1 ? 2 : 1} 🎋 till ${mascot()}</p></div></div>`;
       setTimeout(next, 1100);
       return;
     }
@@ -150,7 +159,7 @@
     if (P.attempt === 1) {
       Store.logAnswer(t, false, true, P.mode);
       P.attempt = 2; P.input = '';
-      fb.innerHTML = `<div class="card scene">${mix('oops', 100)}<div><h3>Hoppsan!</h3><p>${t.scene}</p>
+      fb.innerHTML = `<div class="card scene">${mix('oops', 100)}<div><h3>Hoppsan!</h3><p>${nm(t.scene)}</p>
         <button class="btn primary" id="retry">Försök igen</button></div></div>`;
       $('#retry').onclick = () => { const keepAttempt = P.attempt; renderTask(); P.attempt = keepAttempt; };
       fb.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -193,7 +202,7 @@
 
   function confetti() {
     const box = document.createElement('div'); box.className = 'confetti';
-    for (let i = 0; i < 40; i++) { const s = document.createElement('span'); s.textContent = pick(['🎉', '⭐', '✨', '🎊', '💜']); s.style.left = Math.random() * 100 + 'vw'; s.style.animationDelay = Math.random() * .8 + 's'; box.appendChild(s); }
+    for (let i = 0; i < 40; i++) { const s = document.createElement('span'); s.textContent = pick(['🐼', '🎋', '⭐', '✨', '💚', '🎉']); s.style.left = Math.random() * 100 + 'vw'; s.style.animationDelay = Math.random() * .8 + 's'; box.appendChild(s); }
     document.body.appendChild(box); setTimeout(() => box.remove(), 3500);
   }
 
@@ -228,7 +237,7 @@
       html = `<div class="result">${mix('think', 140)}<h2>Nästan!</h2><p class="big">${P.correct} av ${P.tasks.length} rätt. Det behövs 8.</p>
         <p>Öva lite till på det som var svårt, så provar vi igen i morgon. Du fixar det!</p>`;
     }
-    if (P.wrong.length) html += `<div class="review"><h3>Det här tittar vi på</h3>${P.wrong.map(t => `<div class="card scene small">${mix('oops', 50)}<div><p><b>${t.prompt}</b> Svar: ${esc(t.answer)}</p><p>${t.scene}</p></div></div>`).join('')}</div>`;
+    if (P.wrong.length) html += `<div class="review"><h3>Det här tittar vi på</h3>${P.wrong.map(t => `<div class="card scene small">${mix('oops', 50)}<div><p><b>${t.prompt}</b> Svar: ${esc(t.answer)}</p><p>${nm(t.scene)}</p></div></div>`).join('')}</div>`;
     html += `<button class="btn primary big" data-practice="${ar}-${level}">Öva</button><button class="btn ghost" data-go="home">Till start</button></div>`;
     app().innerHTML = topbar('area:' + ar) + html;
     bind();
@@ -305,6 +314,7 @@
       ${s.earned.length ? `<table class="tbl"><tr><th>Datum</th><th>Prov</th><th>Pris</th><th>Utdelat</th></tr>${s.earned.slice().reverse().map((e, i) => { const idx = s.earned.length - 1 - i; return `<tr><td>${e.date}</td><td>${MEDAL[e.level]} ${A.find(a => a.id === e.area).name}</td><td>${esc(s.prizes[e.level] || '–')}</td><td><input type="checkbox" data-given="${idx}" ${e.given ? 'checked' : ''}></td></tr>`; }).join('')}</table>` : '<p>Inga prov klarade ännu.</p>'}`;
     if (tab === 'settings') body = `<h3>Inställningar</h3>
       <label class="field">Barnets namn (visas bara på den här plattan)<input id="kname" value="${esc(s.name)}" placeholder="Namn"></label>
+      <label class="field">Pandans namn (${kidName()} får döpa den)<input id="mname" value="${esc(s.mascot || '')}" placeholder="Mix"></label>
       <button class="btn primary" id="savename">Spara namn</button>
       <h3>Säkerhetskopia</h3><p class="hint">Allt sparas bara på den här plattan. Spara en kopia ibland, särskilt innan du rensar webbläsaren.</p>
       <button class="btn" id="exp">⬇️ Ladda ner kopia</button>
@@ -318,11 +328,11 @@
     const on = (id, f) => { const e = $('#' + id); if (e) e.onclick = f; };
     on('saveprize', () => { app().querySelectorAll('[data-prize]').forEach(i => s.prizes[+i.dataset.prize] = i.value.trim()); Store.save(); parent('prizes'); });
     app().querySelectorAll('[data-given]').forEach(c => c.onchange = () => { s.earned[+c.dataset.given].given = c.checked; Store.save(); });
-    on('savename', () => { s.name = $('#kname').value.trim(); Store.save(); parent('settings'); });
+    on('savename', () => { s.name = $('#kname').value.trim(); s.mascot = $('#mname').value.trim(); Store.save(); parent('settings'); });
     on('exp', () => { const b = new Blob([Store.exportData()], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `matte-kopia-${Store.today()}.json`; a.click(); });
     const imp = $('#imp'); if (imp) imp.onchange = () => { const f = imp.files[0]; if (!f) return; f.text().then(t => { try { Store.importData(t); alert('Kopian är inläst.'); parent('overview'); } catch (e) { alert('Filen gick inte att läsa.'); } }); };
     on('newpin', () => { Store.s.pin = null; Store.save(); parentOk = false; parentGate(); });
-    on('reset', () => { if (confirm('Nollställa alla framsteg, stjärnor och medaljer? Priser, namn och PIN behålls.')) { Store.reset(); parent('overview'); } });
+    on('reset', () => { if (confirm('Nollställa alla framsteg, bambu och medaljer? Priser, namn och PIN behålls.')) { Store.reset(); parent('overview'); } });
     bind();
   }
 

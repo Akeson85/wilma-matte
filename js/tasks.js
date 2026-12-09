@@ -12,7 +12,7 @@
     { id: 2, name: 'Plus och minus', icon: '➕', color: '#4ea8de' },
     { id: 3, name: 'Gånger och delat', icon: '✖️', color: '#2a9d8f' },
     { id: 4, name: 'Bråk och delar', icon: '🍕', color: '#e76f51' },
-    { id: 5, name: 'Likheter och mönster', icon: '⚖️', color: '#9b5de5' },
+    { id: 5, name: 'Likheter och mönster', icon: '⚖️', color: '#52b788' },
     { id: 6, name: 'Form, mätning och tid', icon: '⏰', color: '#f4a261' },
     { id: 7, name: 'Tabeller och chans', icon: '📊', color: '#43aa8b' }
   ];

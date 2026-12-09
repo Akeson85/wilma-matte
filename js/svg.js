@@ -2,7 +2,7 @@
 (function () {
   const C = {
     ink: '#2b2d42', fill: '#ff8a5b', fill2: '#4ea8de', empty: '#ffffff', soft: '#e9ecf5',
-    green: '#2a9d8f', yellow: '#ffd166', purple: '#9b5de5'
+    green: '#2a9d8f', yellow: '#ffd166', purple: '#2d6a4f'
   };
 
   function wrap(w, h, body, cls) {
