@@ -59,13 +59,14 @@
       if ((o.labels === 'all' && big) || (Array.isArray(o.labels) && o.labels.includes(v)))
         s += `<text x="${X(v)}" y="${y + 32}" text-anchor="middle" font-size="18" fill="${C.ink}">${v}</text>`;
     }
-    (o.hops || []).forEach(([a, b, t], i) => {
+    const hops = o.hops || [], dt = Math.min(.9, 6 / Math.max(1, hops.length));
+    hops.forEach(([a, b, t], i) => {
       const xa = X(a), xb = X(b), mid = (xa + xb) / 2, hgt = 20 + Math.min(40, Math.abs(xb - xa) / 4);
-      const col = i % 2 ? C.fill2 : C.fill;
-      s += `<path d="M${xa},${y - 4} Q${mid},${y - hgt * 2} ${xb},${y - 4}" fill="none" stroke="${col}" stroke-width="3"/>`;
-      s += `<circle cx="${xb}" cy="${y - 4}" r="4" fill="${col}"/>`;
-      s += `<text x="${mid}" y="${y - hgt - 6}" text-anchor="middle" font-size="16" font-weight="bold" fill="${col}">${t}</text>`;
-      s += `<text x="${xb}" y="${y + 32}" text-anchor="middle" font-size="16" fill="${C.ink}">${b}</text>`;
+      const col = i % 2 ? C.fill2 : C.fill, d0 = (.3 + i * dt).toFixed(2), d1 = (.3 + i * dt + dt * .7).toFixed(2);
+      s += `<path class="draw" pathLength="1" style="animation-delay:${d0}s" d="M${xa},${y - 4} Q${mid},${y - hgt * 2} ${xb},${y - 4}" fill="none" stroke="${col}" stroke-width="4"/>`;
+      s += `<circle class="pop" style="animation-delay:${d1}s" cx="${xb}" cy="${y - 4}" r="5" fill="${col}"/>`;
+      s += `<text class="pop" style="animation-delay:${d1}s" x="${mid}" y="${y - hgt - 6}" text-anchor="middle" font-size="16" font-weight="bold" fill="${col}">${t}</text>`;
+      s += `<text class="pop" style="animation-delay:${d1}s" x="${xb}" y="${y + 32}" text-anchor="middle" font-size="16" fill="${C.ink}">${b}</text>`;
       if (i === 0) s += `<text x="${xa}" y="${y + 32}" text-anchor="middle" font-size="16" fill="${C.ink}">${a}</text>`;
     });
     if (o.arrow !== undefined) {
@@ -76,11 +77,74 @@
   }
 
   // Rutnät rows x cols
-  function grid(rows, cols, color) {
+  function grid(rows, cols, color, anim) {
     let s = '';
-    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++)
-      s += `<circle cx="${25 + c * 36}" cy="${25 + r * 36}" r="13" fill="${color || (r % 2 ? C.fill2 : C.fill)}"/>`;
-    return wrap(cols * 36 + 14, rows * 36 + 14, s);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++)
+        s += `<circle ${anim ? `class="pop" style="animation-delay:${(.3 + r * .9 + c * .08).toFixed(2)}s"` : ''} cx="${25 + c * 36}" cy="${25 + r * 36}" r="13" fill="${color || (r % 2 ? C.fill2 : C.fill)}"/>`;
+      if (anim) s += `<text class="pop" style="animation-delay:${(.3 + r * .9 + cols * .08).toFixed(2)}s" x="${cols * 36 + 20}" y="${32 + r * 36}" font-size="20" font-weight="bold" fill="${C.ink}">${r === 0 ? '' : '→ '}${(r + 1) * cols}</text>`;
+    }
+    return wrap(cols * 36 + (anim ? 90 : 14), rows * 36 + 14, s);
+  }
+
+  // ---------- Animationer som visar hur man gör ----------
+  // Tioram där de nya prickarna dyker upp en i taget med siffror. start = första talet att skriva.
+  function fillAnim(a, b, start = 1, col2) {
+    let s = '';
+    const frames = a + b > 10 ? 2 : 1;
+    for (let f = 0; f < frames; f++) for (let i = 0; i < 10; i++) {
+      const k = f * 10 + i, r = Math.floor(i / 5), c = i % 5, x = f * 245 + 10 + c * 44, y = 10 + r * 44;
+      s += `<rect x="${x}" y="${y}" width="40" height="40" rx="6" fill="#fff" stroke="${C.ink}" stroke-width="2"/>`;
+      if (k < a) s += `<circle cx="${x + 20}" cy="${y + 20}" r="14" fill="${C.fill}"/>`;
+      else if (k < a + b) {
+        const d = (.4 + (k - a) * .55).toFixed(2);
+        s += `<g class="pop" style="animation-delay:${d}s"><circle cx="${x + 20}" cy="${y + 20}" r="15" fill="${col2 || C.fill2}"/><text x="${x + 20}" y="${y + 26}" text-anchor="middle" font-size="16" font-weight="bold" fill="#fff">${start + k - a}</text></g>`;
+      }
+    }
+    return wrap(frames === 2 ? 490 : 240, 100, s);
+  }
+
+  // Liten panda (för dela-ut-bilder)
+  function miniPanda(cx, cy, r = 22) {
+    const k = r / 22;
+    return `<g transform="translate(${cx} ${cy}) scale(${k})"><circle cx="-15" cy="-16" r="8" fill="#1b1b1b"/><circle cx="15" cy="-16" r="8" fill="#1b1b1b"/>
+      <circle r="22" fill="#fff" stroke="#1b1b1b" stroke-width="2.5"/><ellipse cx="-8" cy="-3" rx="6" ry="8" transform="rotate(-20 -8 -3)" fill="#1b1b1b"/><ellipse cx="8" cy="-3" rx="6" ry="8" transform="rotate(20 8 -3)" fill="#1b1b1b"/>
+      <circle cx="-7" cy="-3" r="2.2" fill="#fff"/><circle cx="7" cy="-3" r="2.2" fill="#fff"/><ellipse cy="7" rx="3.5" ry="2.5" fill="#1b1b1b"/><path d="M-5,12 Q0,16 5,12" stroke="#1b1b1b" stroke-width="2" fill="none"/></g>`;
+  }
+  // Dela ut n saker till g mottagare, en i taget. who: 'panda' eller 'bowl'. anim=false ger startbilden.
+  function share(n, g, who = 'panda', anim = true) {
+    const colW = 110, W = Math.max(g * colW + 20, 300), pileCols = Math.min(n, 10);
+    const pileX = i => W / 2 - (pileCols - 1) * 13 + (i % pileCols) * 26, pileY = i => 22 + Math.floor(i / pileCols) * 24;
+    const tx = (gi, slot) => 10 + gi * colW + colW / 2 - 24 + (slot % 3) * 24, ty = (slot) => 105 + Math.floor(slot / 3) * 22;
+    const each = Math.ceil(n / g), H = 105 + Math.ceil(each / 3) * 22 + 70;
+    let s = '';
+    for (let gi = 0; gi < g; gi++) {
+      const cx = 10 + gi * colW + colW / 2;
+      s += who === 'panda' ? miniPanda(cx, H - 40, 24) : `<ellipse cx="${cx}" cy="${H - 34}" rx="46" ry="20" fill="${C.soft}" stroke="${C.ink}" stroke-width="2"/>`;
+      s += `<rect x="${cx - 48}" y="91" width="96" height="${Math.ceil(each / 3) * 22 + 14}" rx="12" fill="none" stroke="#cbd5cf" stroke-width="2" stroke-dasharray="5 4"/>`;
+    }
+    for (let i = 0; i < n; i++) {
+      const gi = i % g, slot = Math.floor(i / g);
+      const sx = pileX(i), sy = pileY(i), ex = tx(gi, slot), ey = ty(slot);
+      s += anim
+        ? `<circle class="mv" style="--dx:${(ex - sx).toFixed(1)}px;--dy:${(ey - sy).toFixed(1)}px;animation-delay:${(.4 + i * .45).toFixed(2)}s" cx="${sx}" cy="${sy}" r="9" fill="${C.fill}" stroke="#c44" stroke-width="1"/>`
+        : `<circle cx="${sx}" cy="${sy}" r="9" fill="${C.fill}" stroke="#c44" stroke-width="1"/>`;
+    }
+    if (anim) for (let gi = 0; gi < g; gi++) {
+      const got = Math.floor(n / g) + (gi < n % g ? 1 : 0);
+      s += `<text class="pop" style="animation-delay:${(.9 + n * .45).toFixed(2)}s" x="${10 + gi * colW + colW / 2}" y="${H - 2}" text-anchor="middle" font-size="18" font-weight="bold" fill="${C.ink}">${got} st</text>`;
+    }
+    return wrap(W, H, s);
+  }
+  // Prickar som dyker upp (för "dubbelt"): first syns direkt, second poppar in
+  function dotsAnim(first, second) {
+    let s = '';
+    for (let i = 0; i < first + second; i++) {
+      const x = 20 + (i % 10) * 32, y = 20 + Math.floor(i / 10) * 32;
+      s += i < first ? `<circle cx="${x}" cy="${y}" r="12" fill="${C.fill}"/>`
+        : `<g class="pop" style="animation-delay:${(.4 + (i - first) * .35).toFixed(2)}s"><circle cx="${x}" cy="${y}" r="12" fill="${C.fill2}"/><text x="${x}" y="${y + 5}" text-anchor="middle" font-size="12" font-weight="bold" fill="#fff">${i + 1}</text></g>`;
+    }
+    return wrap(Math.min(first + second, 10) * 32 + 8, Math.ceil((first + second) / 10) * 32 + 8, s);
   }
 
   // Grupper (skålar) med saker i
@@ -236,5 +300,5 @@
     return wrap(n * u + 20, n * u + 20, s);
   }
 
-  window.Vis = { tenFrames, bundles, numberLine, grid, groups, balance, pizza, dots, clock, ruler, bars, shape, twoBars, tally, robotGrid, C };
+  window.Vis = { fillAnim, share, dotsAnim, miniPanda, tenFrames, bundles, numberLine, grid, groups, balance, pizza, dots, clock, ruler, bars, shape, twoBars, tally, robotGrid, C };
 })();

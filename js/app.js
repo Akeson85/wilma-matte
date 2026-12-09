@@ -130,9 +130,25 @@
   function bindAnswer(t) {
     const hb = $('#howbtn');
     if (hb) hb.onclick = () => {
-      P.hinted = true; hb.remove();
-      const st = t.steps[0];
-      $('#hintbox').innerHTML = `<div class="card soft hint-steps">${mix('think', 44)}<div>${st.text}${st.visual ? `<div class="visual small">${st.visual}</div>` : ''}</div></div>`;
+      // Fråga först om hon vill ha hjälp (1 bambu i stället för 2)
+      $('#feedback').innerHTML = `<div class="card ask">${mix('think', 90)}<div><h3>Vill du ha hjälp?</h3>
+        <p class="bamboo-choice"><span>Själv: <b>2 🎋</b></span><span>Med hjälp: <b>1 🎋</b></span></p>
+        <button class="btn primary big" id="yeshelp">💡 Ja, visa hur</button><button class="btn big" id="nohelp">💪 Nej, jag försöker själv</button></div></div>`;
+      $('#nohelp').onclick = () => { $('#feedback').innerHTML = ''; };
+      $('#yeshelp').onclick = () => {
+        $('#feedback').innerHTML = '';
+        P.hinted = true; hb.remove();
+        const st = t.steps.find(x => x.visual) || t.steps[0];
+        const mainVis = app().querySelector('.qcol .visual');
+        if (st.visual && mainVis) {
+          // Animationen spelas stort i uppgiftens egen bild
+          mainVis.innerHTML = st.visual; mainVis.id = 'mainvis';
+          $('#hintbox').innerHTML = `<div class="card soft hint-steps">${mix('think', 44)}<div>${st.text} <button class="btn ghost replay" data-target="#mainvis">▶ Visa igen</button></div></div>`;
+        } else {
+          $('#hintbox').innerHTML = `<div class="card soft hint-steps">${mix('think', 44)}<div>${st.text}${st.visual ? `<div class="visual small replayable">${st.visual}</div><button class="btn ghost replay">▶ Visa igen</button>` : ''}</div></div>`;
+        }
+        bindReplay($('#hintbox'));
+      };
     };
     app().querySelectorAll('[data-choice]').forEach(b => b.onclick = () => check(t, b.dataset.choice));
     app().querySelectorAll('[data-key]').forEach(b => b.onclick = () => {
@@ -143,6 +159,14 @@
       $('#disp').innerHTML = P.input || '&nbsp;';
     });
     bind();
+  }
+
+  // "Visa igen": lägg in bilden på nytt så att animationen börjar om
+  function bindReplay(root) {
+    root.querySelectorAll('.replay').forEach(b => b.onclick = () => {
+      const v = b.dataset.target ? $(b.dataset.target) : b.previousElementSibling; if (!v) return;
+      const html = v.innerHTML; v.innerHTML = ''; requestAnimationFrame(() => { v.innerHTML = html; });
+    });
   }
 
   function lockAnswer() { app().querySelectorAll('.answer button').forEach(b => b.disabled = true); }
@@ -156,8 +180,13 @@
       if (P.attempt === 1) P.firstTryOk++;
       P.correct++;
       Store.logAnswer(t, true, P.attempt === 1, P.mode);
-      fb.innerHTML = `<div class="card good">${mix('party', 80)}<div><h3>${pick(PRAISE)}</h3><p>+${P.attempt === 1 ? 2 : 1} 🎋 till ${mascot()}</p></div></div>`;
-      setTimeout(next, 1100);
+      const won = P.attempt === 1 ? 2 : 1;
+      fb.innerHTML = `<div class="card good celebrate">${mix('party', 110)}<div><div class="praise">${pick(PRAISE)}</div>
+        <div class="won">+${won} ${'🎋'.repeat(won)}</div><p>${mascot()} har nu <b>${Store.s.stars}</b> bambu!</p></div></div>`;
+      const burst = document.createElement('div'); burst.className = 'burst';
+      for (let i = 0; i < 14; i++) { const e = document.createElement('span'); e.textContent = pick(['🎋', '✨', '⭐', '🐼']); e.style.setProperty('--a', (i / 14 * 360) + 'deg'); burst.appendChild(e); }
+      fb.appendChild(burst);
+      setTimeout(next, 1800);
       return;
     }
     // Fel svar
@@ -174,8 +203,11 @@
     if (P.attempt < 2) {
       Store.logAnswer(t, false, true, P.mode);
       P.attempt = 2; P.input = '';
+      const sv = (t.steps.find(x => x.visual) || {}).visual;
       fb.innerHTML = `<div class="card scene">${mix('oops', 100)}<div><h3>Hoppsan!</h3><p>${nm(t.scene)}</p>
-        <button class="btn primary" id="retry">Försök igen</button></div></div>`;
+        ${sv ? `<div class="visual small replayable">${sv}</div><button class="btn ghost replay">▶ Visa igen</button>` : ''}
+        <div><button class="btn primary big" id="retry">Försök igen</button></div></div></div>`;
+      bindReplay(fb);
       $('#retry').onclick = () => { const keepAttempt = P.attempt; renderTask(); P.attempt = keepAttempt; };
       return;
     }
