@@ -251,9 +251,16 @@ function koket() {
   place(31.55, -2.9, -Math.PI / 2, 0.8, 0.75, g => { B(g, 0.8, 1.95, 0.72, 0xf2f4f5, 0, 0, 0); B(g, 0.03, 0.5, 0.04, 0xaaaaaa, -0.3, 1.2, 0.37); B(g, 0.03, 0.3, 0.04, 0xaaaaaa, -0.3, 0.55, 0.37); B(g, 0.8, 0.01, 0.73, 0xd5d8da, 0, 0.8, 0); });
   // Bord med muffinsformar i grupper (3 grupper med 4)
   table(28.2, 0.6, 0, 1.9, 1.1, 0.75, 0xf6efe4);
-  for (let gi = 0; gi < 3; gi++) for (let k = 0; k < 4; k++) {
-    const x = 27.55 + gi * 0.65 + (k % 2) * 0.2, z = 0.42 + Math.floor(k / 2) * 0.24;
-    C(staging, 0.08, 0.06, 0.08, [0xff8fab, 0xffd166, 0x95d5b2][gi], x, 0.75, z, 10); S(staging, 0.08, 0xc68b59, x, 0.86, z, 1, 0.7, 1, 8);
+  // 5 grupper med 4 muffins som dyker upp när pandan bakar (räkna i 4-steg)
+  bakery.groups = [];
+  for (let gi = 0; gi < 5; gi++) {
+    const g = dynGroup(27.42 + gi * 0.39, 0.75, 0.45); bakery.groups.push(g);
+    for (let k = 0; k < 4; k++) {
+      const x = (k % 2) * 0.17 - 0.085, z = Math.floor(k / 2) * 0.22;
+      dm(new CylinderGeometry(0.07, 0.05, 0.08, 10), [0xff8fab, 0xffd166, 0x95d5b2, 0x90e0ef, 0xcdb4db][gi], x, 0.04, z, g);
+      const top = dm(new SphereGeometry(0.07, 8, 6), 0xc68b59, x, 0.11, z, g); top.scale.y = 0.7;
+    }
+    g.visible = gi < 3;
   }
   chair(27.6, 1.5, Math.PI); chair(28.8, 1.5, Math.PI); chair(28.2, -0.3, 0);
   place(31.65, 0.6, -Math.PI / 2, 1.4, 0.5, g => { B(g, 1.4, 0.9, 0.5, 0xfdfcfa, 0, 0, 0); B(g, 1.4, 0.04, 0.52, 0x3d405b, 0, 0.9, 0); C(g, 0.22, 0.15, 0.1, 0xf6efe4, 0, 0.94, 0, 12); S(g, 0.07, 0xe63946, -0.05, 1.06, 0, 1, 1, 1, 8); S(g, 0.07, 0xffd166, 0.05, 1.05, 0.05, 1, 1, 1, 8); S(g, 0.07, 0x95d5b2, 0, 1.06, -0.06, 1, 1, 1, 8); });
@@ -366,6 +373,7 @@ function hallen() {
 // CapsuleGeometry finns i three, men en enkel variant räcker för jackor
 function CapsuleGeometryLite(r, h) { return new CylinderGeometry(r, r * 1.2, h, 10); }
 
+export const bakery = {};
 export const swing = {}, tramp = {}, sandbox = {}, pond = {}, butterflies = [];
 function garden() {
   floor(-30, 62, -40, 44, TM('gras'), 6, -0.03);
@@ -485,7 +493,7 @@ function buildInteractives() {
   const dice = [0, 1].map(i => { const d = dynGroup(29.15 + i * 0.5, 0.86, -9.05); dm(new BoxGeometry(0.22, 0.22, 0.22), 0xffffff, 0, 0, 0, d); return d; });
   addInteractive('dice', 29.4, -8.0, dice, { r: 1.2 });
   // Muffinsen hoppar
-  addInteractive('muffins', 28.2, 1.9, null, { msg: '🧁 3 grupper med 4 muffins = 12 muffins!', r: 1.1 });
+  addInteractive('bake', 28.2, 1.9, null, { r: 0.8 });
   // Jackorna vid dörren / dörrklockan
   addInteractive('bell', 16, 11.0, null, { msg: '🔔 Ding-dong! Välkommen hem!', r: 0.9 });
   // Balansvågen i badrummet

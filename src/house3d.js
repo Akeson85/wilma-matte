@@ -5,9 +5,9 @@ import {
   Mesh, PlaneGeometry, MeshBasicMaterial, DoubleSide
 } from 'three';
 import { solids, fades, merge, sprite } from './house/kit.js';
-import { buildWorld, ROOMS, DOORS, START, interactives, cards, roomBits, swing, tramp, sandbox, pond, butterflies } from './house/world.js';
+import { buildWorld, ROOMS, DOORS, START, interactives, cards, roomBits, swing, tramp, sandbox, pond, butterflies, bakery } from './house/world.js';
 import { sfx, unlockAudio, soundOn, setSound } from './house/sfx.js';
-import { createPanda, animatePanda } from './house/panda.js';
+import { createPanda, animatePanda, wave } from './house/panda.js';
 
 let built = false, running = false, raf = 0, last = 0;
 let renderer, scene, camera, root, sun, hud, card, cardKey = '', toast;
@@ -148,7 +148,7 @@ function setCard(key, html, onBtn) {
   const b = card.querySelector('button'); if (b) b.onclick = onBtn;
 }
 const MED = ['🥉', '🥈', '🥇'];
-const PLAY = { swing: 1, tramp: 1, sand: 1, fish: 1 };
+const PLAY = { swing: 1, tramp: 1, sand: 1, fish: 1, bake: 1 };
 const confetti = [];
 function burst(x, y, z, n = 50) {
   let k = 0;
@@ -221,11 +221,13 @@ const ACT = {
   swing: { step: 2, goal: 20, intro: '🌈 Nu gungar vi! Räkna med mig i 2-steg…', done: 'Du räknade i 2-steg hela vägen till 20! 🎉' },
   tramp: { step: 10, goal: 100, intro: '🤸 Studsa! Vi räknar tiotal för varje hopp…', done: 'Tio hopp, tio tiotal: 100! 🎉' },
   sand: { step: 5, goal: 50, intro: '🏰 Vi bygger ett sandslott! Varje spade är 5 skopor sand. Räkna i 5-steg…', done: '10 spadar med 5 skopor = 50! Slottet är klart! 🎉' },
+  bake: { step: 4, goal: 20, intro: '🧁 Vi bakar muffins! Varje plåt har 4 muffins. Räkna i 4-steg…', done: '5 plåtar med 4 muffins = 20 muffins! Mums! 🎉' },
   fish: { step: 3, goal: 30, intro: '🐟 Mata fiskarna! Varje gång slänger vi 3 korn. Räkna i 3-steg…', done: '10 gånger 3 korn = 30 korn! Fiskarna är mätta 🎉' },
 };
 function startActivity(kind) {
   act = { kind, t: 0, n: 0, cycle: 0 }; setCard(''); showToast(ACT[kind].intro, 2200);
   if (kind === 'sand') sandbox.parts.forEach(m => { m.visible = false; });
+  if (kind === 'bake') bakery.groups.forEach(g => { g.visible = false; });
 }
 // Räkna ett steg till; returnerar true när målet är nått
 function countUp() {
@@ -234,7 +236,8 @@ function countUp() {
   if (fin) { act.endT = act.t; sfx.win(); burst(pos.x, 1.4, pos.z); }
   return fin;
 }
-function endActivity(nz) { pos.z = nz; act = null; hop = 0.001; }
+function endActivity(nz) { pos.z = nz; act = null; hop = 0.001; idleT = 0; }
+let idleT = 0, stepPh = 0;
 function updateActivity(dt) {
   act.t += dt;
   const A = ACT[act.kind], end = act.n >= A.goal;
@@ -272,6 +275,16 @@ function updateActivity(dt) {
     if (end && act.t - act.endT > 1.6) endActivity(-12.9);
     return;
   }
+  if (act.kind === 'bake') {
+    const P = 1.2;
+    pos.x = 28.2; pos.z = 1.9; heading = Math.PI;
+    panda.position.set(pos.x, 0, pos.z); panda.rotation.y = heading;
+    const c = Math.floor(act.t / P);
+    if (!end && c > act.cycle && act.t > 0.6) { act.cycle = c; sfx.pop(); const g = bakery.groups[act.n / 4]; if (g) { g.visible = true; g.userData.grow = 0; g.scale.setScalar(0.01); } countUp(); }
+    bakery.groups.forEach(g => { if (g.visible && g.userData.grow < 1) { g.userData.grow = Math.min(1, g.userData.grow + dt * 4); const k = g.userData.grow; g.scale.setScalar(k < 1 ? k * (1.3 - 0.3 * k) : 1); } });
+    if (end && act.t - act.endT > 1.6) endActivity(2.4);
+    return;
+  }
   // Mata fiskarna
   const P = 1.2;
   pos.x = pond.x; pos.z = 3.75; heading = Math.PI;
@@ -302,7 +315,7 @@ function trigger(it) {
     case 'clock': it.hour = it.hour % 12 + 1; showToast(`🕒 Visarna snurrar… nu är klockan ${it.hour}!`); break;
     case 'dice': { const a = 1 + (Math.random() * 6 | 0), b = 1 + (Math.random() * 6 | 0); showToast(`🎲 Du slog ${a} och ${b}. ${a} + ${b} = ${a + b}!`); break; }
     case 'bounce': hopsLeft = 3; showToast(it.msg, 3500); break;
-    case 'swing': case 'tramp': case 'sand': case 'fish': it.cool = 1e9; startActivity(it.kind); break;
+    case 'swing': case 'tramp': case 'sand': case 'fish': case 'bake': it.cool = 1e9; startActivity(it.kind); break;
     default: if (it.msg) showToast(it.msg, 4000);
   }
 }
@@ -368,7 +381,7 @@ function step(dt, t) {
   if (act) {
     const kind = act.kind; updateActivity(dt);
     if (!act) interactives.forEach(it => { if (it.kind === kind) { it.cool = 2.5; it.needLeave = true; } });
-    animatePanda(dt, t, 0, walkT); updateConfetti(dt); updateNature(dt, t); updateMarkers(t); followCamera(dt); return;
+    wave(!!act && act.endT !== undefined); animatePanda(dt, t, 0, walkT); updateConfetti(dt); updateNature(dt, t); updateMarkers(t); followCamera(dt); return;
   }
   let ix = input.x, iz = input.z;
   if (keys.arrowleft || keys.a) ix = -1; if (keys.arrowright || keys.d) ix = 1;
@@ -393,6 +406,9 @@ function step(dt, t) {
   panda.rotation.y = heading;
   const k = Math.min(1, speed / 3.8);
   walkT += dt * (4 + speed * 2.6);
+  // Fotsteg och vinka när hon står still en stund
+  if (k > 0.3) { const ph = Math.floor(walkT / Math.PI); if (ph !== stepPh) { stepPh = ph; sfx.step(); } idleT = 0; } else idleT += dt;
+  wave(idleT > 7 && idleT % 9 < 2.2);
   animatePanda(dt, t, k, walkT);
 
   ROOMS.forEach(r => {
@@ -472,5 +488,5 @@ export function show(box) {
   ROOMS.forEach(r => { if (House.isOpen(r.id)) seen[r.id] = true; });
   if (!running) { running = true; last = performance.now(); raf = requestAnimationFrame(loop); }
 }
-export const debug = { pos, input, keys, camOff: null, noAdapt: false, perf, solids, get act() { return act; } };
+export const debug = { pos, input, keys, camOff: null, noAdapt: false, perf, solids, interactives, get act() { return act; } };
 export function hide() { running = false; cancelAnimationFrame(raf); input.x = input.z = 0; }

@@ -132,10 +132,14 @@ export function createPanda(parent) {
   return panda;
 }
 // k = hur mycket pandan går (0..1), walkT = gångfas
+let waveAmt = 0, waveOn = false;
+export function wave(on) { waveOn = on; }
 export function animatePanda(dt, t, k, walkT) {
+  waveAmt += ((waveOn && k < 0.2 ? 1 : 0) - waveAmt) * Math.min(1, dt * 6);
+  const wv = waveAmt, wig = Math.sin(t * 12) * 0.35 * wv;
   const sw = Math.sin(walkT) * 0.7 * k;
   legs[0].rotation.x = sw; legs[1].rotation.x = -sw;
-  arms[0].rotation.x = -sw * 0.8; arms[1].rotation.x = sw * 0.8;
+  arms[0].rotation.x = -sw * 0.8; arms[1].rotation.x = sw * 0.8 * (1 - wv) - 2.6 * wv; arms[1].rotation.z = wig;
   body.position.y = 0.68 + Math.abs(Math.sin(walkT)) * 0.06 * k + Math.sin(t * 2) * 0.01;
   head.position.y = 1.3 + Math.abs(Math.sin(walkT)) * 0.05 * k + Math.sin(t * 2) * 0.015;
   head.rotation.z = Math.sin(t * 1.3) * 0.06 * (1 - k);
@@ -145,7 +149,7 @@ export function animatePanda(dt, t, k, walkT) {
   if (rig) {
     const s2 = Math.sin(walkT), idle = Math.sin(t * 1.6) * 0.05 * (1 - k);
     rig.armL.rotation.set(-s2 * 0.7 * k, 0, 1.2 + idle);
-    rig.armR.rotation.set(s2 * 0.7 * k, 0, -1.2 - idle);
+    rig.armR.rotation.set(s2 * 0.7 * k + wig, 0, (-1.2 - idle) * (1 - wv) + 1.1 * wv);
     rig.legL.rotation.x = s2 * 0.55 * k;
     rig.legR.rotation.x = -s2 * 0.55 * k;
     rig.spine.rotation.y = s2 * 0.08 * k;
