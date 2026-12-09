@@ -276,3 +276,10 @@ body.playing .stars { padding: 6px 14px; }
   .play:has(#hintbox:not(:empty)) .key { height: clamp(40px, 5.6vh, 76px); }
   .play:has(#hintbox:not(:empty)) .visual .vis { max-height: min(200px, 18vh); }
 }
+.vis .spin { transform-box: view-box; transform-origin: 100px 100px; animation: spinto 2.4s ease-in-out .3s both; }
+@keyframes spinto { from { transform: rotate(0deg); } to { transform: rotate(var(--to)); } }
+.vis .blink { animation: popin .35s ease-out forwards, blink 1s ease-in-out 1.4s 3; }
+@keyframes blink { 50% { opacity: .2; } }
+@media print { .vis .spin { animation: none; transform: rotate(var(--to)); } }
+@media (orientation: portrait) { .play:has(#hintbox:not(:empty)) .sub { display: none; } }
+@media (orientation: portrait) { .play:has(#hintbox:not(:empty)) .visual .vis { max-height: min(200px, 16vh); } }

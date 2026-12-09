@@ -30,21 +30,26 @@
   }
 
   // Buntar om tio + lösa pinnar (+ hundratalsplattor)
-  function bundles(hundreds, tens, ones) {
-    let s = '', x = 10;
+  // anim: delarna dyker upp en i taget och räknas: 100, 200 … 10, 20 … 1, 2
+  function bundles(hundreds, tens, ones, anim) {
+    let s = '', x = 10, k = 0, total = 0;
+    const open = (cx) => { const d = (.3 + k++ * .55).toFixed(2); return anim ? `<g class="pop" style="animation-delay:${d}s">` : '<g>'; };
+    const lab = (cx) => anim ? `<text x="${cx}" y="104" text-anchor="middle" font-size="15" font-weight="bold" fill="${C.ink}">${total}</text>` : '';
     for (let h = 0; h < hundreds; h++) {
+      total += 100; s += open();
       s += `<rect x="${x}" y="10" width="70" height="70" fill="${C.yellow}" stroke="${C.ink}" stroke-width="2"/>`;
       for (let i = 1; i < 10; i++) s += `<line x1="${x + i * 7}" y1="10" x2="${x + i * 7}" y2="80" stroke="${C.ink}" stroke-width=".6"/>`;
-      x += 82;
+      s += lab(x + 35) + '</g>'; x += 82;
     }
     for (let t = 0; t < tens; t++) {
+      total += 10; s += open();
       for (let i = 0; i < 5; i++) s += `<rect x="${x + i * 5}" y="10" width="4" height="70" fill="${C.fill}"/>`;
-      s += `<rect x="${x - 2}" y="40" width="28" height="8" fill="${C.fill2}"/>`;
+      s += `<rect x="${x - 2}" y="40" width="28" height="8" fill="${C.fill2}"/>` + lab(x + 12) + '</g>';
       x += 34;
     }
     x += 8;
-    for (let o = 0; o < ones; o++) { s += `<rect x="${x}" y="10" width="5" height="70" fill="${C.fill}"/>`; x += 12; }
-    return wrap(Math.max(x + 10, 120), 90, s);
+    for (let o = 0; o < ones; o++) { total += 1; s += open() + `<rect x="${x}" y="10" width="5" height="70" fill="${C.fill}"/>` + (anim && o === ones - 1 ? `<text x="${x + 2}" y="104" text-anchor="middle" font-size="15" font-weight="bold" fill="${C.ink}">${total}</text>` : '') + '</g>'; x += 14; }
+    return wrap(Math.max(x + 10, 120), anim ? 112 : 90, s);
   }
 
   // Tallinje. opts: {min,max,step,label:[tal som ska skrivas], arrow:tal, hops:[[från,till,text]]}
@@ -102,6 +107,66 @@
       }
     }
     return wrap(frames === 2 ? 490 : 240, 100, s);
+  }
+
+  // Klocka där visarna snurrar fram till rätt tid
+  function clockAnim(h, m) {
+    const base = clock(h, m);
+    const ht = ((h % 12) + m / 60) * 30, mt = m * 6;
+    // Byt ut de statiska visarna mot snurrande grupper
+    return base.replace(/<line x1="100" y1="100"[^>]*stroke="#ff8a5b"[^>]*\/>/, `<g class="spin" style="--to:${ht}deg;animation-duration:2.4s"><line x1="100" y1="100" x2="100" y2="55" stroke="${C.fill}" stroke-width="9" stroke-linecap="round"/></g>`)
+      .replace(/<line x1="100" y1="100"[^>]*stroke="#4ea8de"[^>]*\/>/, `<g class="spin" style="--to:${mt + (ht - (h % 12) * 30 > 0 ? 0 : 0)}deg;animation-duration:2.4s"><line x1="100" y1="100" x2="100" y2="28" stroke="${C.fill2}" stroke-width="5" stroke-linecap="round"/></g>`);
+  }
+  // Linjal där varje centimeter räknas
+  function rulerAnim(a, b) {
+    const u = 40, x0 = 20;
+    let s = ruler(a, b).replace(/^<svg[^>]*>|<\/svg>$/g, '');
+    for (let i = a; i < b; i++) {
+      const d = (.4 + (i - a) * .5).toFixed(2);
+      s += `<g class="pop" style="animation-delay:${d}s"><path d="M${x0 + i * u + 3},98 Q${x0 + i * u + u / 2},112 ${x0 + (i + 1) * u - 3},98" fill="none" stroke="${C.green}" stroke-width="3"/><text x="${x0 + i * u + u / 2}" y="128" text-anchor="middle" font-size="15" font-weight="bold" fill="${C.green}">${i - a + 1}</text></g>`;
+    }
+    return wrap(12 * u + 50, 134, s, 'wide');
+  }
+  // Våg där vänster sida räknas ut och höger sida måste bli lika
+  function balanceAnim(left, right, total) {
+    const s = balance(left, right, 0).replace(/^<svg[^>]*>|<\/svg>$/g, '');
+    return wrap(400, 150, `${s}<g class="pop" style="animation-delay:.6s"><text x="80" y="95" text-anchor="middle" font-size="22" font-weight="bold" fill="${C.green}">= ${total}</text></g>
+      <g class="pop" style="animation-delay:1.6s"><text x="320" y="95" text-anchor="middle" font-size="18" font-weight="bold" fill="${C.purple}">ska bli ${total}</text></g>`);
+  }
+  // Pizza där bitarna räknas en i taget
+  function pizzaAnim(parts, shaded, r = 70) {
+    let s = pizza(parts, shaded, false, r).replace(/^<svg[^>]*>|<\/svg>$/g, '');
+    const cx = r + 10, cy = r + 10;
+    for (let i = 0; i < parts; i++) {
+      const t = (i + .5) / parts * 2 * Math.PI;
+      s += `<g class="pop" style="animation-delay:${(.4 + i * .5).toFixed(2)}s"><circle cx="${cx + r * .6 * Math.sin(t)}" cy="${cy - r * .6 * Math.cos(t)}" r="12" fill="${C.ink}"/><text x="${cx + r * .6 * Math.sin(t)}" y="${cy - r * .6 * Math.cos(t) + 5}" text-anchor="middle" font-size="14" font-weight="bold" fill="#fff">${i + 1}</text></g>`;
+    }
+    return wrap(2 * r + 20, 2 * r + 20, s);
+  }
+  // Stapeldiagram där skillnaden mellan två staplar lyses upp
+  function barsDiff(data, max, i, j) {
+    max = max || Math.max(...data.map(d => d[1]));
+    const H = 200, bw = 70, gap = 30, x0 = 40, Y = v => 20 + H - v / max * H;
+    let s = bars(data, max).replace(/^<svg[^>]*>|<\/svg>$/g, '');
+    const lo = Math.min(data[i][1], data[j][1]), hi = Math.max(data[i][1], data[j][1]);
+    const big = data[i][1] > data[j][1] ? i : j, xb = x0 + 15 + big * (bw + gap);
+    s += `<line class="pop" style="animation-delay:.4s" x1="${x0}" y1="${Y(lo)}" x2="${x0 + data.length * (bw + gap)}" y2="${Y(lo)}" stroke="${C.ink}" stroke-width="2" stroke-dasharray="6 4"/>`;
+    s += `<rect class="pop blink" style="animation-delay:1s" x="${xb - 4}" y="${Y(hi)}" width="${bw + 8}" height="${Y(lo) - Y(hi)}" fill="none" stroke="${C.yellow}" stroke-width="5" rx="4"/>`;
+    s += `<text class="pop" style="animation-delay:1.6s" x="${xb + bw + 12}" y="${(Y(lo) + Y(hi)) / 2 + 6}" font-size="20" font-weight="bold" fill="${C.ink}">${hi - lo}</text>`;
+    return wrap(x0 + data.length * (bw + gap) + 50, H + 60, s);
+  }
+  // Streck där varje femtal räknas
+  function tallyAnim(n) {
+    let s = '', x = 10, k = 0, tot = 0;
+    for (let g = 0; g < Math.floor(n / 5); g++) {
+      tot += 5;
+      s += `<g class="pop" style="animation-delay:${(.3 + k++ * .7).toFixed(2)}s">`;
+      for (let i = 0; i < 4; i++) s += `<line x1="${x + i * 12}" y1="10" x2="${x + i * 12}" y2="60" stroke="${C.ink}" stroke-width="4"/>`;
+      s += `<line x1="${x - 6}" y1="50" x2="${x + 42}" y2="20" stroke="${C.fill}" stroke-width="4"/><text x="${x + 18}" y="88" text-anchor="middle" font-size="18" font-weight="bold" fill="${C.green}">${tot}</text></g>`;
+      x += 70;
+    }
+    for (let i = 0; i < n % 5; i++) { tot++; s += `<g class="pop" style="animation-delay:${(.3 + k++ * .5).toFixed(2)}s"><line x1="${x}" y1="10" x2="${x}" y2="60" stroke="${C.ink}" stroke-width="4"/>${i === n % 5 - 1 ? `<text x="${x}" y="88" text-anchor="middle" font-size="18" font-weight="bold" fill="${C.green}">${tot}</text>` : ''}</g>`; x += 16; }
+    return wrap(x + 10, 96, s);
   }
 
   // Liten panda (för dela-ut-bilder)
@@ -300,5 +365,5 @@
     return wrap(n * u + 20, n * u + 20, s);
   }
 
-  window.Vis = { fillAnim, share, dotsAnim, miniPanda, tenFrames, bundles, numberLine, grid, groups, balance, pizza, dots, clock, ruler, bars, shape, twoBars, tally, robotGrid, C };
+  window.Vis = { clockAnim, rulerAnim, balanceAnim, pizzaAnim, barsDiff, tallyAnim, fillAnim, share, dotsAnim, miniPanda, tenFrames, bundles, numberLine, grid, groups, balance, pizza, dots, clock, ruler, bars, shape, twoBars, tally, robotGrid, C };
 })();
