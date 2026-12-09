@@ -30,5 +30,5 @@ Det är ren HTML, CSS och JavaScript utan byggsteg. Starta lokalt med `python3 -
 - `js/app.js`: skärmar och flöden
 - `js/store.js`: sparning
 - `js/house.js`: pandahusets regler (vilka rum som är öppna, nycklar)
-- `src/house3d.js`: 3D-scenen med Three.js. Panda, möbler och rum är byggda av enkla former i koden, så det finns inga modellfiler eller licenser att hålla reda på. Den byggs till `js/house3d.js` (det enda byggsteget): `npm install` och sedan `npm run build:house`.
+- `src/house3d.js`: 3D-scenen med Three.js. Panda, möbler och rum är byggda av enkla former i koden, men läggs en fil `models/panda.glb` in används den som panda i stället (se `models/README.md`). Den byggs till `js/house3d.js` (det enda byggsteget): `npm install` och sedan `npm run build:house`.
 - `sw.js`: offline-läge (höj `VERSION` när filer ändras)
