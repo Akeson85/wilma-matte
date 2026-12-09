@@ -457,7 +457,12 @@
     app().querySelectorAll('[data-exam]').forEach(b => b.onclick = () => { const [ar, l] = b.dataset.exam.split('-').map(Number); startSession('exam', Tasks.examSet(ar, l), ar, l); });
   }
 
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
+    // När en ny version tagit över: ladda om en gång så att den syns direkt
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && navigator.serviceWorker.controller) { reloaded = true; location.reload(); } });
+  }
   // Pandahuset: nyckeluppgiften är tre övningsuppgifter (Brons) från rummets område
   window.App = { go, startKey: id => startSession('key', Tasks.makeSet(id, 0, 3), id, 0) };
   home();
