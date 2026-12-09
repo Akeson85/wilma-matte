@@ -1,0 +1,374 @@
+// Appens skärmar: start, område, övning/prov/startkoll, resultat, förälder, utskrifter.
+(function () {
+  const $ = s => document.querySelector(s);
+  const app = () => $('#app');
+  const A = Tasks.AREAS, LV = Tasks.LEVELS;
+  const MEDAL = ['🥉', '🥈', '🥇'];
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const kidName = () => Store.s.name ? esc(Store.s.name) : 'kompis';
+
+  // ---------- Mix ----------
+  function mix(mood = 'happy', size = 120) {
+    const mouth = { happy: 'M40,70 Q60,90 80,70', oops: 'M45,78 Q60,68 75,78', think: 'M48,76 L72,76', party: 'M38,68 Q60,98 82,68' }[mood];
+    const brows = mood === 'oops' ? '<path d="M34,36 l14,4 M86,36 l-14,4" stroke="#2b2d42" stroke-width="3" stroke-linecap="round"/>' : '';
+    return `<svg class="mix mix-${mood}" width="${size}" height="${size}" viewBox="0 0 120 120" aria-label="Mix">
+      <path d="M30,30 L22,6 L44,22 Z M90,30 L98,6 L76,22 Z" fill="#7b2cbf"/>
+      <ellipse cx="60" cy="66" rx="48" ry="46" fill="#9b5de5"/>
+      <ellipse cx="60" cy="80" rx="28" ry="22" fill="#c8a2f5"/>
+      <circle cx="44" cy="52" r="13" fill="#fff"/><circle cx="76" cy="52" r="13" fill="#fff"/>
+      <circle cx="${mood === 'think' ? 48 : 46}" cy="${mood === 'think' ? 48 : 54}" r="6" fill="#2b2d42"/><circle cx="${mood === 'think' ? 80 : 78}" cy="${mood === 'think' ? 48 : 54}" r="6" fill="#2b2d42"/>
+      ${brows}
+      <path d="${mouth}" stroke="#2b2d42" stroke-width="4" fill="${mood === 'party' ? '#ff8a5b' : 'none'}" stroke-linecap="round"/>
+      <ellipse cx="30" cy="70" rx="6" ry="4" fill="#ff8fab" opacity=".7"/><ellipse cx="90" cy="70" rx="6" ry="4" fill="#ff8fab" opacity=".7"/>
+    </svg>`;
+  }
+  const PRAISE = ['Snyggt!', 'Rätt!', 'Toppen!', 'Wow!', 'Du tänkte smart!', 'Klockrent!', 'Bra jobbat!'];
+  const pick = a => a[Math.floor(Math.random() * a.length)];
+
+  function topbar(back) {
+    return `<div class="topbar">${back ? `<button class="btn ghost" data-go="${back}">← Tillbaka</button>` : '<span></span>'}
+      <span class="stars">⭐ ${Store.s.stars}</span></div>`;
+  }
+
+  // ---------- Start ----------
+  function home() {
+    const st = Store.streak();
+    app().innerHTML = `
+      <div class="home">
+        <div class="hero">${mix('happy', 130)}
+          <div class="bubble"><h1>Hej ${kidName()}!</h1><p>${Store.s.startDone ? 'Vilket område vill du träna i dag?' : 'Ska vi börja med en startkoll? Då vet jag var du ska börja.'}</p></div>
+        </div>
+        <div class="statrow"><span class="pill">⭐ ${Store.s.stars} stjärnor</span><span class="pill">🔥 ${st} ${st === 1 ? 'dag' : 'dagar'} i rad</span><span class="pill">🏅 ${Store.s.earned.length} av 21 prov</span></div>
+        ${Store.s.startDone ? '' : '<button class="btn big primary" data-start>🚀 Gör startkollen</button>'}
+        <div class="areas">
+          ${A.map(a => `<button class="area" style="--c:${a.color}" data-area="${a.id}">
+            <span class="aicon">${a.icon}</span><span class="aname">${a.name}</span>
+            <span class="medals">${[0, 1, 2].map(l => `<span class="${Store.lv(a.id, l).passed ? '' : 'dim'}">${MEDAL[l]}</span>`).join('')}</span>
+          </button>`).join('')}
+        </div>
+        <div class="footer">
+          ${Store.s.startDone ? '<button class="btn ghost" data-start>Gör om startkollen</button>' : ''}
+          <button class="btn ghost" data-go="print">🖨️ Utskrifter</button>
+          <button class="btn ghost" data-go="parent">🔒 Förälder</button>
+        </div>
+      </div>`;
+    bind();
+  }
+
+  const LEVEL_DESC = {
+    1: ['Tal till 20, tiokamrater', 'Tiotal och ental till 100', 'Hundratal till 1000'],
+    2: ['Plus och minus till 20', 'Hoppa via 10, hela tiotal', 'Tvåsiffriga tal, rimlighet'],
+    3: ['Dubbelt, hälften, hopp', 'Rutnät, 2-, 5-, 10-hopp, dela lika', 'Åt båda hållen, textuppgifter'],
+    4: ['Halvor och lika delar', '1/2, 1/3, 1/4 av helhet och antal', 'Jämföra bråk'],
+    5: ['= betyder lika mycket', 'Tomma rutan, talmönster', 'Regler och robotinstruktioner'],
+    6: ['Former, längst och kortast', 'Hel och halv, cm, veckodagar', 'Kvart i/över, minuter, enheter'],
+    7: ['Streck och räkna', 'Läsa stapeldiagram', 'Säkert, möjligt, omöjligt, totalt']
+  };
+
+  function area(id) {
+    const a = A.find(x => x.id === id);
+    const rec = Store.s.placement[id];
+    app().innerHTML = `${topbar('home')}
+      <h2 class="title" style="color:${a.color}">${a.icon} ${a.name}</h2>
+      <div class="levels">
+        ${[0, 1, 2].map(l => { const L = Store.lv(id, l), ex = Store.examUnlocked(id, l); return `
+          <div class="level ${L.passed ? 'done' : ''}">
+            <div class="lhead"><span class="medal ${L.passed ? '' : 'dim'}">${MEDAL[l]}</span><b>${LV[l]}</b>${rec === l && !L.passed ? '<span class="tag">Börja här</span>' : ''}</div>
+            <p>${LEVEL_DESC[id][l]}</p>
+            <button class="btn primary" data-practice="${id}-${l}">Öva</button>
+            <button class="btn ${ex.ok ? 'gold' : 'locked'}" ${ex.ok ? `data-exam="${id}-${l}"` : 'disabled'}>🏆 ${L.passed ? 'Gör provet igen' : 'Prov'}</button>
+            ${ex.ok ? '' : `<small>${ex.why}</small>`}
+          </div>`; }).join('')}
+      </div>`;
+    bind();
+  }
+
+  // ---------- Spela ----------
+  let P = null; // aktuell session
+  function startSession(mode, tasks, area, level) {
+    P = { mode, tasks, i: 0, area, level, attempt: 1, correct: 0, wrong: [], input: '', firstTryOk: 0 };
+    renderTask();
+  }
+
+  function renderTask() {
+    const t = P.tasks[P.i];
+    const title = P.mode === 'exam' ? `🏆 ${LV[P.level]}-prov` : P.mode === 'start' ? '🚀 Startkoll' : `Öva ${LV[P.level]}`;
+    const dots = P.tasks.map((_, k) => `<span class="dot ${k < P.i ? 'past' : k === P.i ? 'now' : ''}"></span>`).join('');
+    app().innerHTML = `${topbar(P.mode === 'start' ? 'home' : 'area:' + P.area)}
+      <div class="play">
+        <div class="phead"><b>${title}</b><div class="dots">${dots}</div></div>
+        ${t.kind === 'strategi' ? '<div class="tag big">💭 Hur kan man tänka?</div>' : ''}
+        <div class="prompt">${t.prompt}</div>
+        <div class="visual">${t.visual || ''}</div>
+        <div class="answer">${t.choices ? choicesHtml(t) : keypadHtml()}</div>
+        <div id="feedback"></div>
+      </div>`;
+    bindAnswer(t);
+  }
+  const choicesHtml = t => `<div class="choices">${t.choices.map(c => `<button class="btn choice" data-choice="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
+  const keypadHtml = () => `<div class="display" id="disp">${P.input || '&nbsp;'}</div>
+    <div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button class="key" data-key="${n}">${n}</button>`).join('')}
+      <button class="key" data-key="back">⌫</button><button class="key" data-key="0">0</button><button class="key ok" data-key="ok">OK</button></div>`;
+
+  function bindAnswer(t) {
+    app().querySelectorAll('[data-choice]').forEach(b => b.onclick = () => check(t, b.dataset.choice));
+    app().querySelectorAll('[data-key]').forEach(b => b.onclick = () => {
+      const k = b.dataset.key;
+      if (k === 'back') P.input = P.input.slice(0, -1);
+      else if (k === 'ok') { if (P.input !== '') check(t, P.input); return; }
+      else if (P.input.length < 4) P.input += k;
+      $('#disp').innerHTML = P.input || '&nbsp;';
+    });
+    bind();
+  }
+
+  function lockAnswer() { app().querySelectorAll('.answer button').forEach(b => b.disabled = true); }
+
+  function check(t, given) {
+    const ok = String(given).trim() === t.answer;
+    lockAnswer();
+    const fb = $('#feedback');
+    if (ok) {
+      if (P.attempt === 1) P.firstTryOk++;
+      P.correct++;
+      Store.logAnswer(t, true, P.attempt === 1, P.mode);
+      fb.innerHTML = `<div class="card good">${mix('party', 80)}<div><h3>${pick(PRAISE)}</h3><p>+${P.attempt === 1 ? 2 : 1} ⭐</p></div></div>`;
+      setTimeout(next, 1100);
+      return;
+    }
+    // Fel svar
+    if (P.mode === 'start') {
+      Store.logAnswer(t, false, true, P.mode); P.wrong.push(t);
+      fb.innerHTML = `<div class="card soft">${mix('think', 70)}<p>Bra försökt! Den tränar vi på sen.</p></div>`;
+      setTimeout(next, 1200); return;
+    }
+    if (P.mode === 'exam') {
+      Store.logAnswer(t, false, true, P.mode); P.wrong.push(t);
+      fb.innerHTML = `<div class="card soft">${mix('oops', 70)}<p>Oj! Den tittar vi på efter provet.</p></div>`;
+      setTimeout(next, 1300); return;
+    }
+    if (P.attempt === 1) {
+      Store.logAnswer(t, false, true, P.mode);
+      P.attempt = 2; P.input = '';
+      fb.innerHTML = `<div class="card scene">${mix('oops', 100)}<div><h3>Hoppsan!</h3><p>${t.scene}</p>
+        <button class="btn primary" id="retry">Försök igen</button></div></div>`;
+      $('#retry').onclick = () => { const keepAttempt = P.attempt; renderTask(); P.attempt = keepAttempt; };
+      fb.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      return;
+    }
+    if (P.attempt === 2) {
+      Store.logAnswer(t, false, false, P.mode);
+      P.attempt = 3; P.input = '';
+      showSteps(t, 0);
+      return;
+    }
+    // Tredje fel: visa svaret och lägg till en liknande uppgift
+    Store.logAnswer(t, false, false, P.mode);
+    P.wrong.push(t);
+    fb.innerHTML = `<div class="card scene">${mix('think', 80)}<div><p>Svaret är <b>${esc(t.answer)}</b>. Vi tar en liknande uppgift lite senare!</p>
+      <button class="btn primary" id="cont">Fortsätt</button></div></div>`;
+    P.tasks.push(Tasks.make(t.area, t.level));
+    $('#cont').onclick = next;
+  }
+
+  function showSteps(t, k) {
+    const st = t.steps;
+    const fb = $('#feedback');
+    const shown = st.slice(0, k + 1).map((s, i) => `<li>${s.text}${s.visual ? `<div class="visual small">${s.visual}</div>` : ''}</li>`).join('');
+    const last = k >= st.length - 1;
+    fb.innerHTML = `<div class="card steps">${mix('think', 80)}<div><h3>Vi gör det tillsammans, steg för steg</h3><ol>${shown}</ol>
+      <button class="btn primary" id="stepbtn">${last ? 'Nu skriver jag svaret!' : 'Nästa steg →'}</button></div></div>`;
+    $('#stepbtn').onclick = () => {
+      if (!last) return showSteps(t, k + 1);
+      const keep = P.attempt; renderTask(); P.attempt = keep;
+      $('#feedback').innerHTML = `<div class="card soft"><ol class="mini">${st.map(s => `<li>${s.text}</li>`).join('')}</ol></div>`;
+    };
+    fb.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+
+  function next() {
+    P.i++; P.attempt = 1; P.input = '';
+    if (P.i < P.tasks.length) renderTask(); else finish();
+  }
+
+  function confetti() {
+    const box = document.createElement('div'); box.className = 'confetti';
+    for (let i = 0; i < 40; i++) { const s = document.createElement('span'); s.textContent = pick(['🎉', '⭐', '✨', '🎊', '💜']); s.style.left = Math.random() * 100 + 'vw'; s.style.animationDelay = Math.random() * .8 + 's'; box.appendChild(s); }
+    document.body.appendChild(box); setTimeout(() => box.remove(), 3500);
+  }
+
+  function finish() {
+    const { mode, area: ar, level } = P;
+    if (mode === 'start') return finishStart();
+    if (mode === 'practice') {
+      const base = 10;
+      const score = P.firstTryOk;
+      Store.practiceDone(ar, level, score);
+      const ex = Store.examUnlocked(ar, level);
+      app().innerHTML = `${topbar('area:' + ar)}<div class="result">${mix('party', 140)}
+        <h2>Bra kämpat!</h2><p class="big">${score} av ${base} rätt på första försöket</p>
+        ${ex.ok && !Store.lv(ar, level).passed ? `<p>Du kan göra ${LV[level]}-provet nu om du vill!</p><button class="btn gold big" data-exam="${ar}-${level}">🏆 Gör provet</button>` : ''}
+        <button class="btn primary big" data-practice="${ar}-${level}">Öva igen</button>
+        <button class="btn ghost" data-go="home">Till start</button></div>`;
+      if (score >= 8) confetti();
+      return bind();
+    }
+    // Prov
+    const pass = P.correct >= 8;
+    let html;
+    if (pass) {
+      const first = Store.passExam(ar, level);
+      const prize = Store.s.prizes[level];
+      html = `<div class="result">${mix('party', 150)}<h2>Du klarade ${LV[level]}-provet! ${MEDAL[level]}</h2>
+        <p class="big">${P.correct} av ${P.tasks.length} rätt</p>
+        ${first ? `<div class="prize"><h3>🎁 Du har vunnit ett pris!</h3><p>${prize ? esc(prize) : 'Visa för pappa så bestämmer ni priset tillsammans!'}</p></div>` : ''}`;
+      confetti();
+    } else {
+      Store.failExam(ar, level);
+      html = `<div class="result">${mix('think', 140)}<h2>Nästan!</h2><p class="big">${P.correct} av ${P.tasks.length} rätt. Det behövs 8.</p>
+        <p>Öva lite till på det som var svårt, så provar vi igen i morgon. Du fixar det!</p>`;
+    }
+    if (P.wrong.length) html += `<div class="review"><h3>Det här tittar vi på</h3>${P.wrong.map(t => `<div class="card scene small">${mix('oops', 50)}<div><p><b>${t.prompt}</b> Svar: ${esc(t.answer)}</p><p>${t.scene}</p></div></div>`).join('')}</div>`;
+    html += `<button class="btn primary big" data-practice="${ar}-${level}">Öva</button><button class="btn ghost" data-go="home">Till start</button></div>`;
+    app().innerHTML = topbar('area:' + ar) + html;
+    bind();
+  }
+
+  function finishStart() {
+    // Per område: båda rätt -> Silver, Brons rätt -> Brons klar-ish (börja Silver övning, prov Brons), annars Brons.
+    const res = {};
+    A.forEach(a => {
+      const mine = P.tasks.filter(t => t.area === a.id);
+      const okB = !P.wrong.includes(mine[0]), okS = !P.wrong.includes(mine[1]);
+      res[a.id] = okB && okS ? 1 : 0;
+    });
+    Store.s.placement = res; Store.s.startDone = true; Store.save();
+    app().innerHTML = `${topbar('home')}<div class="result">${mix('party', 130)}<h2>Startkollen är klar!</h2>
+      <p>${P.correct} av ${P.tasks.length} rätt. Så här börjar vi:</p>
+      <div class="placement">${A.map(a => `<div class="prow"><span>${a.icon} ${a.name}</span><b>${LV[res[a.id]]}</b></div>`).join('')}</div>
+      ${Object.values(res).some(v => v === 1) ? `<p class="hint">Där det står ${LV[1]} får du göra ${LV[1]}-provet direkt efter en övningsrunda.</p>` : ''}
+      <button class="btn primary big" data-go="home">Nu kör vi!</button></div>`;
+    confetti(); bind();
+  }
+
+  // ---------- Förälder ----------
+  let parentOk = false;
+  function parentGate() {
+    if (parentOk) return parent();
+    const setting = !Store.s.pin;
+    let code = '';
+    app().innerHTML = `${topbar('home')}<div class="gate"><h2>🔒 Föräldravy</h2><p>${setting ? 'Välj en PIN-kod med 4 siffror.' : 'Skriv PIN-koden.'}</p>
+      <div class="display" id="disp">&nbsp;</div><div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button class="key" data-k="${n}">${n}</button>`).join('')}
+      <button class="key" data-k="back">⌫</button><button class="key" data-k="0">0</button><button class="key ok" data-k="ok">OK</button></div><p id="gmsg" class="hint"></p></div>`;
+    app().querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
+      const k = b.dataset.k;
+      if (k === 'back') code = code.slice(0, -1);
+      else if (k === 'ok') {
+        if (code.length !== 4) { $('#gmsg').textContent = '4 siffror, tack.'; return; }
+        if (setting) { Store.s.pin = code; Store.save(); parentOk = true; return parent(); }
+        if (code === Store.s.pin) { parentOk = true; return parent(); }
+        $('#gmsg').textContent = 'Fel kod.'; code = '';
+      } else if (code.length < 4) code += k;
+      $('#disp').textContent = '•'.repeat(code.length) || ' ';
+    });
+    bind();
+  }
+
+  function parent(tab = 'overview') {
+    const s = Store.s, log = s.log;
+    const days = [...Array(14)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 13 + i); const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; return [k, log.filter(x => x.d === k).length, d]; });
+    const maxD = Math.max(10, ...days.map(d => d[1]));
+    const since = new Date(); since.setDate(since.getDate() - 30);
+    const sinceK = `${since.getFullYear()}-${String(since.getMonth() + 1).padStart(2, '0')}-${String(since.getDate()).padStart(2, '0')}`;
+    const recent = log.filter(x => x.d >= sinceK);
+    const areaStats = A.map(a => { const r = recent.filter(x => x.a === a.id && x.m !== 'start'); const firsts = r.filter(x => x.f); const ok = firsts.filter(x => x.ok).length; return { a, n: firsts.length, pct: firsts.length ? Math.round(ok / firsts.length * 100) : null }; });
+    const tagCount = {}; recent.filter(x => !x.ok && x.f).forEach(x => tagCount[x.tag] = (tagCount[x.tag] || 0) + 1);
+    const topTags = Object.entries(tagCount).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    const tabs = [['overview', 'Översikt'], ['errors', 'Träna på'], ['prizes', 'Priser'], ['settings', 'Inställningar']];
+    let body = '';
+    if (tab === 'overview') body = `
+      <h3>Aktivitet senaste 14 dagarna</h3>
+      <div class="chart">${days.map(([k, n, d]) => `<div class="bar" title="${k}: ${n} uppgifter"><div style="height:${n / maxD * 100}%"></div><small>${d.getDate()}/${d.getMonth() + 1}</small><span>${n || ''}</span></div>`).join('')}</div>
+      <p class="hint">Antal besvarade uppgifter per dag. 🔥 ${Store.streak()} ${Store.streak() === 1 ? 'dag' : 'dagar'} i rad.</p>
+      <h3>Områden (senaste 30 dagarna, rätt på första försöket)</h3>
+      <table class="tbl"><tr><th>Område</th><th>Medaljer</th><th>Uppgifter</th><th>Rätt direkt</th></tr>
+      ${areaStats.map(x => `<tr><td>${x.a.icon} ${x.a.name}</td><td>${[0, 1, 2].map(l => `<span class="${Store.lv(x.a.id, l).passed ? '' : 'dim'}">${MEDAL[l]}</span>`).join('')}</td><td>${x.n}</td>
+        <td>${x.pct === null ? '–' : `<div class="pbar"><div style="width:${x.pct}%;background:${x.pct >= 80 ? '#2a9d8f' : x.pct >= 60 ? '#f4a261' : '#e76f51'}"></div><span>${x.pct}%</span></div>`}</td></tr>`).join('')}</table>
+      <p class="hint">Grönt (80 % eller mer) betyder säker. Orange är på väg. Rött behöver mer konkret material och bilder vid köksbordet.</p>`;
+    if (tab === 'errors') body = `<h3>Vanligaste felen senaste 30 dagarna</h3>
+      ${topTags.length ? topTags.map(([tag, n]) => `<div class="card soft tip"><div><b>${Tasks.TAGS[tag][0]}</b> <span class="pill">${n} fel</span><p>💡 ${Tasks.TAGS[tag][1]}</p></div></div>`).join('') : '<p>Inga fel ännu. Snyggt!</p>'}
+      <p class="hint">Tipsen kommer från föräldraguiden. Ett fel räknas när första svaret var fel.</p>`;
+    if (tab === 'prizes') body = `<h3>Priser per nivå</h3><p class="hint">Visas för ${kidName()} när hon klarar ett prov för första gången.</p>
+      ${[0, 1, 2].map(l => `<label class="field">${MEDAL[l]} ${LV[l]}-prov<input data-prize="${l}" value="${esc(s.prizes[l] || '')}" placeholder="t.ex. ${['välja middag', 'bio tillsammans', 'ett nytt spel'][l]}"></label>`).join('')}
+      <button class="btn primary" id="saveprize">Spara priser</button>
+      <h3>Vunna priser</h3>
+      ${s.earned.length ? `<table class="tbl"><tr><th>Datum</th><th>Prov</th><th>Pris</th><th>Utdelat</th></tr>${s.earned.slice().reverse().map((e, i) => { const idx = s.earned.length - 1 - i; return `<tr><td>${e.date}</td><td>${MEDAL[e.level]} ${A.find(a => a.id === e.area).name}</td><td>${esc(s.prizes[e.level] || '–')}</td><td><input type="checkbox" data-given="${idx}" ${e.given ? 'checked' : ''}></td></tr>`; }).join('')}</table>` : '<p>Inga prov klarade ännu.</p>'}`;
+    if (tab === 'settings') body = `<h3>Inställningar</h3>
+      <label class="field">Barnets namn (visas bara på den här plattan)<input id="kname" value="${esc(s.name)}" placeholder="Namn"></label>
+      <button class="btn primary" id="savename">Spara namn</button>
+      <h3>Säkerhetskopia</h3><p class="hint">Allt sparas bara på den här plattan. Spara en kopia ibland, särskilt innan du rensar webbläsaren.</p>
+      <button class="btn" id="exp">⬇️ Ladda ner kopia</button>
+      <label class="btn">⬆️ Läs in kopia<input type="file" id="imp" accept=".json" hidden></label>
+      <h3>Övrigt</h3>
+      <button class="btn" id="newpin">Byt PIN-kod</button>
+      <button class="btn danger" id="reset">Nollställ framsteg</button>`;
+    app().innerHTML = `${topbar('home')}<div class="parent"><h2>👨‍👧 Föräldravy</h2>
+      <div class="tabs">${tabs.map(([k, n]) => `<button class="tab ${k === tab ? 'on' : ''}" data-ptab="${k}">${n}</button>`).join('')}</div>${body}</div>`;
+    app().querySelectorAll('[data-ptab]').forEach(b => b.onclick = () => parent(b.dataset.ptab));
+    const on = (id, f) => { const e = $('#' + id); if (e) e.onclick = f; };
+    on('saveprize', () => { app().querySelectorAll('[data-prize]').forEach(i => s.prizes[+i.dataset.prize] = i.value.trim()); Store.save(); parent('prizes'); });
+    app().querySelectorAll('[data-given]').forEach(c => c.onchange = () => { s.earned[+c.dataset.given].given = c.checked; Store.save(); });
+    on('savename', () => { s.name = $('#kname').value.trim(); Store.save(); parent('settings'); });
+    on('exp', () => { const b = new Blob([Store.exportData()], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `matte-kopia-${Store.today()}.json`; a.click(); });
+    const imp = $('#imp'); if (imp) imp.onchange = () => { const f = imp.files[0]; if (!f) return; f.text().then(t => { try { Store.importData(t); alert('Kopian är inläst.'); parent('overview'); } catch (e) { alert('Filen gick inte att läsa.'); } }); };
+    on('newpin', () => { Store.s.pin = null; Store.save(); parentOk = false; parentGate(); });
+    on('reset', () => { if (confirm('Nollställa alla framsteg, stjärnor och medaljer? Priser, namn och PIN behålls.')) { Store.reset(); parent('overview'); } });
+    bind();
+  }
+
+  // ---------- Utskrifter ----------
+  function printMenu() {
+    app().innerHTML = `${topbar('home')}<div class="parent"><h2>🖨️ Utskrivbara blad</h2>
+      <p>Välj område och nivå. Bladet får 12 nya uppgifter varje gång, och facit kommer på sista sidan.</p>
+      <label class="field">Område<select id="parea">${A.map(a => `<option value="${a.id}">${a.icon} ${a.name}</option>`).join('')}</select></label>
+      <label class="field">Nivå<select id="plevel">${LV.map((l, i) => `<option value="${i}">${MEDAL[i]} ${l}</option>`).join('')}</select></label>
+      <button class="btn primary big" id="mk">Skapa blad</button></div>`;
+    $('#mk').onclick = () => printSheet(+$('#parea').value, +$('#plevel').value);
+    bind();
+  }
+  function printSheet(areaId, level) {
+    const a = A.find(x => x.id === areaId);
+    const tasks = Tasks.makeSet(areaId, level, 12);
+    const sheet = document.createElement('div'); sheet.id = 'print';
+    sheet.innerHTML = `<div class="sheet"><div class="shead"><h1>${a.icon} ${a.name} – ${LV[level]}</h1><span>Namn: ____________ Datum: ________</span></div>
+      <p class="sinfo">Rita gärna hur du tänker i rutan!</p>
+      <div class="sgrid">${tasks.map((t, i) => `<div class="stask"><b>${i + 1}.</b> ${t.prompt}${t.visual ? `<div class="svis">${t.visual}</div>` : ''}
+        ${t.choices ? `<div class="sch">${t.choices.map(c => `<span>☐ ${esc(c)}</span>`).join('')}</div>` : '<div class="sans">Svar: ________</div>'}</div>`).join('')}</div></div>
+      <div class="sheet facit"><h2>Facit – ${a.name} ${LV[level]}</h2><ol>${tasks.map(t => `<li>${esc(t.answer)} <small>(${t.steps.map(s => s.text).join(' ')})</small></li>`).join('')}</ol>
+      <p class="sinfo">Tips: Fråga "hur tänkte du?" på ett par uppgifter, även de rätta.</p></div>`;
+    document.body.appendChild(sheet);
+    document.body.classList.add('printing');
+    const done = () => { sheet.remove(); document.body.classList.remove('printing'); window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    setTimeout(() => window.print(), 300);
+  }
+
+  // ---------- Navigering ----------
+  function go(where) {
+    window.scrollTo(0, 0);
+    if (where === 'home') return home();
+    if (where === 'parent') return parentGate();
+    if (where === 'print') return printMenu();
+    if (where.startsWith('area:')) return area(+where.slice(5));
+  }
+  function bind() {
+    app().querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
+    app().querySelectorAll('[data-area]').forEach(b => b.onclick = () => go('area:' + b.dataset.area));
+    app().querySelectorAll('[data-start]').forEach(b => b.onclick = () => startSession('start', Tasks.startCheck()));
+    app().querySelectorAll('[data-practice]').forEach(b => b.onclick = () => { const [ar, l] = b.dataset.practice.split('-').map(Number); startSession('practice', Tasks.makeSet(ar, l, 10), ar, l); });
+    app().querySelectorAll('[data-exam]').forEach(b => b.onclick = () => { const [ar, l] = b.dataset.exam.split('-').map(Number); startSession('exam', Tasks.examSet(ar, l), ar, l); });
+  }
+
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  home();
+})();

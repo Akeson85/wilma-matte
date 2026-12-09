@@ -1,0 +1,240 @@
+// Bilder som visar tänkandet: tioram, buntar, tallinje, rutnät, våg, pizza, klocka, linjal, diagram.
+(function () {
+  const C = {
+    ink: '#2b2d42', fill: '#ff8a5b', fill2: '#4ea8de', empty: '#ffffff', soft: '#e9ecf5',
+    green: '#2a9d8f', yellow: '#ffd166', purple: '#9b5de5'
+  };
+
+  function wrap(w, h, body, cls) {
+    return `<svg class="vis ${cls || ''}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" role="img">${body}</svg>`;
+  }
+
+  // Tioram: 2 rader x 5. filled = antal fyllda, extra = antal i annan färg efter dessa.
+  function tenFrame(filled, extra = 0, x0 = 0) {
+    let s = '';
+    for (let i = 0; i < 10; i++) {
+      const r = Math.floor(i / 5), c = i % 5;
+      const x = x0 + 10 + c * 44, y = 10 + r * 44;
+      s += `<rect x="${x}" y="${y}" width="40" height="40" rx="6" fill="${C.empty}" stroke="${C.ink}" stroke-width="2"/>`;
+      if (i < filled) s += `<circle cx="${x + 20}" cy="${y + 20}" r="14" fill="${C.fill}"/>`;
+      else if (i < filled + extra) s += `<circle cx="${x + 20}" cy="${y + 20}" r="14" fill="${C.fill2}"/>`;
+    }
+    return s;
+  }
+  function tenFrames(a, b = 0) {
+    // Visar a (orange) och b (blå). Fyller första ramen till 10 först.
+    const first = Math.min(a, 10), firstExtra = Math.min(b, 10 - first);
+    const rest = b - firstExtra;
+    if (a + b <= 10) return wrap(240, 100, tenFrame(first, firstExtra));
+    return wrap(490, 100, tenFrame(first, firstExtra) + tenFrame(0, rest, 245));
+  }
+
+  // Buntar om tio + lösa pinnar (+ hundratalsplattor)
+  function bundles(hundreds, tens, ones) {
+    let s = '', x = 10;
+    for (let h = 0; h < hundreds; h++) {
+      s += `<rect x="${x}" y="10" width="70" height="70" fill="${C.yellow}" stroke="${C.ink}" stroke-width="2"/>`;
+      for (let i = 1; i < 10; i++) s += `<line x1="${x + i * 7}" y1="10" x2="${x + i * 7}" y2="80" stroke="${C.ink}" stroke-width=".6"/>`;
+      x += 82;
+    }
+    for (let t = 0; t < tens; t++) {
+      for (let i = 0; i < 5; i++) s += `<rect x="${x + i * 5}" y="10" width="4" height="70" fill="${C.fill}"/>`;
+      s += `<rect x="${x - 2}" y="40" width="28" height="8" fill="${C.fill2}"/>`;
+      x += 34;
+    }
+    x += 8;
+    for (let o = 0; o < ones; o++) { s += `<rect x="${x}" y="10" width="5" height="70" fill="${C.fill}"/>`; x += 12; }
+    return wrap(Math.max(x + 10, 120), 90, s);
+  }
+
+  // Tallinje. opts: {min,max,step,label:[tal som ska skrivas], arrow:tal, hops:[[från,till,text]]}
+  function numberLine(o) {
+    const W = 560, pad = 30, y = 70;
+    const X = v => pad + (v - o.min) / (o.max - o.min) * (W - 2 * pad);
+    let s = `<line x1="${pad - 10}" y1="${y}" x2="${W - pad + 10}" y2="${y}" stroke="${C.ink}" stroke-width="3"/>`;
+    const step = o.step || 1;
+    for (let v = o.min; v <= o.max + 1e-9; v += step) {
+      const big = o.bigStep ? (v - o.min) % o.bigStep === 0 : true;
+      s += `<line x1="${X(v)}" y1="${y - (big ? 10 : 6)}" x2="${X(v)}" y2="${y + (big ? 10 : 6)}" stroke="${C.ink}" stroke-width="2"/>`;
+      if ((o.labels === 'all' && big) || (Array.isArray(o.labels) && o.labels.includes(v)))
+        s += `<text x="${X(v)}" y="${y + 32}" text-anchor="middle" font-size="18" fill="${C.ink}">${v}</text>`;
+    }
+    (o.hops || []).forEach(([a, b, t], i) => {
+      const xa = X(a), xb = X(b), mid = (xa + xb) / 2, hgt = 20 + Math.min(40, Math.abs(xb - xa) / 4);
+      const col = i % 2 ? C.fill2 : C.fill;
+      s += `<path d="M${xa},${y - 4} Q${mid},${y - hgt * 2} ${xb},${y - 4}" fill="none" stroke="${col}" stroke-width="3"/>`;
+      s += `<circle cx="${xb}" cy="${y - 4}" r="4" fill="${col}"/>`;
+      s += `<text x="${mid}" y="${y - hgt - 6}" text-anchor="middle" font-size="16" font-weight="bold" fill="${col}">${t}</text>`;
+      s += `<text x="${xb}" y="${y + 32}" text-anchor="middle" font-size="16" fill="${C.ink}">${b}</text>`;
+      if (i === 0) s += `<text x="${xa}" y="${y + 32}" text-anchor="middle" font-size="16" fill="${C.ink}">${a}</text>`;
+    });
+    if (o.arrow !== undefined) {
+      const xa = X(o.arrow);
+      s += `<path d="M${xa},${y - 14} l-10,-22 h20 z" fill="${C.purple}"/>`;
+    }
+    return wrap(W, 110, s, 'wide');
+  }
+
+  // Rutnät rows x cols
+  function grid(rows, cols, color) {
+    let s = '';
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++)
+      s += `<circle cx="${25 + c * 36}" cy="${25 + r * 36}" r="13" fill="${color || (r % 2 ? C.fill2 : C.fill)}"/>`;
+    return wrap(cols * 36 + 14, rows * 36 + 14, s);
+  }
+
+  // Grupper (skålar) med saker i
+  function groups(n, each) {
+    let s = '';
+    for (let g = 0; g < n; g++) {
+      const x = 10 + g * 110;
+      s += `<ellipse cx="${x + 50}" cy="70" rx="48" ry="26" fill="${C.soft}" stroke="${C.ink}" stroke-width="2"/>`;
+      for (let i = 0; i < each; i++) {
+        const cx = x + 22 + (i % 4) * 19, cy = 60 + Math.floor(i / 4) * 18;
+        s += `<circle cx="${cx}" cy="${cy}" r="7" fill="${C.fill}"/>`;
+      }
+    }
+    return wrap(n * 110 + 10, 110, s);
+  }
+
+  // Balansvåg. left/right = texter. tilt: -1 vänster ner, 0 lika, 1 höger ner
+  function balance(left, right, tilt = 0) {
+    const a = tilt * 8;
+    const s = `<polygon points="200,150 180,190 220,190" fill="${C.ink}"/>
+      <g transform="rotate(${a} 200 150)">
+        <line x1="60" y1="150" x2="340" y2="150" stroke="${C.ink}" stroke-width="6"/>
+        <rect x="20" y="100" width="120" height="44" rx="10" fill="${C.yellow}" stroke="${C.ink}" stroke-width="2"/>
+        <text x="80" y="130" text-anchor="middle" font-size="24" font-weight="bold" fill="${C.ink}">${left}</text>
+        <rect x="260" y="100" width="120" height="44" rx="10" fill="${C.yellow}" stroke="${C.ink}" stroke-width="2"/>
+        <text x="320" y="130" text-anchor="middle" font-size="24" font-weight="bold" fill="${C.ink}">${right}</text>
+      </g>`;
+    return wrap(400, 200, s);
+  }
+
+  // Pizza/cirkel delad i parts lika delar (eller olika om unequal), shaded = antal färgade
+  function pizza(parts, shaded, unequal = false, r = 70) {
+    const cx = r + 10, cy = r + 10;
+    let s = '';
+    if (unequal) {
+      // två olika stora delar
+      const ang = 0.65 * 2 * Math.PI;
+      const p = (t) => [cx + r * Math.sin(t), cy - r * Math.cos(t)];
+      const [x1, y1] = p(ang);
+      s += `<path d="M${cx},${cy} L${cx},${cy - r} A${r},${r} 0 1,1 ${x1},${y1} Z" fill="${shaded > 0 ? C.fill : C.empty}" stroke="${C.ink}" stroke-width="2"/>`;
+      s += `<path d="M${cx},${cy} L${x1},${y1} A${r},${r} 0 0,1 ${cx},${cy - r} Z" fill="${shaded > 1 ? C.fill : C.empty}" stroke="${C.ink}" stroke-width="2"/>`;
+      return wrap(2 * r + 20, 2 * r + 20, s);
+    }
+    for (let i = 0; i < parts; i++) {
+      const t0 = i / parts * 2 * Math.PI, t1 = (i + 1) / parts * 2 * Math.PI;
+      const x0 = cx + r * Math.sin(t0), y0 = cy - r * Math.cos(t0);
+      const x1 = cx + r * Math.sin(t1), y1 = cy - r * Math.cos(t1);
+      const large = parts === 1 ? 1 : 0;
+      s += parts === 1
+        ? `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${shaded ? C.fill : C.empty}" stroke="${C.ink}" stroke-width="2"/>`
+        : `<path d="M${cx},${cy} L${x0},${y0} A${r},${r} 0 ${large},1 ${x1},${y1} Z" fill="${i < shaded ? C.fill : C.empty}" stroke="${C.ink}" stroke-width="2"/>`;
+    }
+    return wrap(2 * r + 20, 2 * r + 20, s);
+  }
+
+  function dots(n, color) {
+    let s = '';
+    for (let i = 0; i < n; i++) s += `<circle cx="${20 + (i % 6) * 32}" cy="${20 + Math.floor(i / 6) * 32}" r="12" fill="${color || C.fill2}"/>`;
+    return wrap(Math.min(n, 6) * 32 + 8, Math.ceil(n / 6) * 32 + 8, s);
+  }
+
+  // Klocka h:m
+  function clock(h, m) {
+    const cx = 100, cy = 100;
+    let s = `<circle cx="${cx}" cy="${cy}" r="90" fill="#fff" stroke="${C.ink}" stroke-width="5"/>`;
+    for (let i = 1; i <= 12; i++) {
+      const t = i / 12 * 2 * Math.PI;
+      s += `<text x="${cx + 70 * Math.sin(t)}" y="${cy - 70 * Math.cos(t) + 7}" text-anchor="middle" font-size="20" font-weight="bold" fill="${C.ink}">${i}</text>`;
+    }
+    for (let i = 0; i < 60; i++) {
+      const t = i / 60 * 2 * Math.PI, r1 = i % 5 ? 84 : 80;
+      s += `<line x1="${cx + r1 * Math.sin(t)}" y1="${cy - r1 * Math.cos(t)}" x2="${cx + 88 * Math.sin(t)}" y2="${cy - 88 * Math.cos(t)}" stroke="${C.ink}" stroke-width="${i % 5 ? 1 : 2}"/>`;
+    }
+    const ht = ((h % 12) + m / 60) / 12 * 2 * Math.PI, mt = m / 60 * 2 * Math.PI;
+    s += `<line x1="${cx}" y1="${cy}" x2="${cx + 45 * Math.sin(ht)}" y2="${cy - 45 * Math.cos(ht)}" stroke="${C.fill}" stroke-width="9" stroke-linecap="round"/>`;
+    s += `<line x1="${cx}" y1="${cy}" x2="${cx + 72 * Math.sin(mt)}" y2="${cy - 72 * Math.cos(mt)}" stroke="${C.fill2}" stroke-width="5" stroke-linecap="round"/>`;
+    s += `<circle cx="${cx}" cy="${cy}" r="6" fill="${C.ink}"/>`;
+    return wrap(200, 200, s);
+  }
+
+  // Linjal 0..12 cm med föremål från a till b
+  function ruler(a, b) {
+    const u = 40, x0 = 20;
+    let s = `<rect x="${x0 + a * u}" y="12" width="${(b - a) * u}" height="22" rx="11" fill="${C.purple}"/>
+      <polygon points="${x0 + b * u},12 ${x0 + b * u + 18},23 ${x0 + b * u},34" fill="${C.yellow}"/>`;
+    s += `<rect x="${x0 - 10}" y="44" width="${12 * u + 20}" height="50" fill="${C.yellow}" stroke="${C.ink}" stroke-width="2"/>`;
+    for (let i = 0; i <= 12; i++) {
+      s += `<line x1="${x0 + i * u}" y1="44" x2="${x0 + i * u}" y2="64" stroke="${C.ink}" stroke-width="2"/>`;
+      s += `<text x="${x0 + i * u}" y="86" text-anchor="middle" font-size="16" fill="${C.ink}">${i}</text>`;
+      if (i < 12) s += `<line x1="${x0 + i * u + u / 2}" y1="44" x2="${x0 + i * u + u / 2}" y2="56" stroke="${C.ink}" stroke-width="1"/>`;
+    }
+    return wrap(12 * u + 50, 100, s, 'wide');
+  }
+
+  // Stapeldiagram: data = [[etikett, värde, emoji]]
+  function bars(data, max) {
+    max = max || Math.max(...data.map(d => d[1]));
+    const H = 200, bw = 70, gap = 30, x0 = 40;
+    let s = '';
+    for (let v = 0; v <= max; v++) {
+      const y = 20 + H - v / max * H;
+      s += `<line x1="${x0 - 5}" y1="${y}" x2="${x0 + data.length * (bw + gap)}" y2="${y}" stroke="#ccd" stroke-width="1"/>`;
+      s += `<text x="${x0 - 12}" y="${y + 5}" text-anchor="end" font-size="14" fill="${C.ink}">${v}</text>`;
+    }
+    data.forEach(([lab, v, emo], i) => {
+      const x = x0 + 15 + i * (bw + gap), h = v / max * H;
+      s += `<rect x="${x}" y="${20 + H - h}" width="${bw}" height="${h}" rx="4" fill="${[C.fill, C.fill2, C.green, C.purple][i % 4]}"/>`;
+      s += `<text x="${x + bw / 2}" y="${H + 46}" text-anchor="middle" font-size="16" fill="${C.ink}">${emo || ''} ${lab}</text>`;
+    });
+    return wrap(x0 + data.length * (bw + gap) + 20, H + 60, s);
+  }
+
+  function shape(name) {
+    const st = `fill="${C.fill2}" stroke="${C.ink}" stroke-width="3"`;
+    const m = {
+      cirkel: `<circle cx="80" cy="80" r="60" ${st}/>`,
+      triangel: `<polygon points="80,15 145,140 15,140" ${st}/>`,
+      kvadrat: `<rect x="25" y="25" width="110" height="110" ${st}/>`,
+      rektangel: `<rect x="5" y="45" width="150" height="75" ${st}/>`
+    };
+    return wrap(160, 160, m[name]);
+  }
+
+  // Två band för jämförelse av längd
+  function twoBars(a, b, la, lb) {
+    const u = 30;
+    return wrap(Math.max(a, b) * u + 100, 100,
+      `<text x="5" y="32" font-size="18" fill="${C.ink}">${la}</text><rect x="80" y="12" width="${a * u}" height="28" rx="14" fill="${C.fill}"/>
+       <text x="5" y="82" font-size="18" fill="${C.ink}">${lb}</text><rect x="80" y="62" width="${b * u}" height="28" rx="14" fill="${C.fill2}"/>`);
+  }
+
+  function tally(n) {
+    let s = '', x = 10;
+    for (let g = 0; g < Math.floor(n / 5); g++) {
+      for (let i = 0; i < 4; i++) s += `<line x1="${x + i * 12}" y1="10" x2="${x + i * 12}" y2="60" stroke="${C.ink}" stroke-width="4"/>`;
+      s += `<line x1="${x - 6}" y1="50" x2="${x + 42}" y2="20" stroke="${C.fill}" stroke-width="4"/>`;
+      x += 70;
+    }
+    for (let i = 0; i < n % 5; i++) { s += `<line x1="${x}" y1="10" x2="${x}" y2="60" stroke="${C.ink}" stroke-width="4"/>`; x += 12; }
+    return wrap(x + 10, 70, s);
+  }
+
+  // Robot på rutnät för stegvisa instruktioner
+  function robotGrid(rx, ry, marks) {
+    const n = 5, u = 50;
+    let s = '';
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++)
+      s += `<rect x="${10 + x * u}" y="${10 + y * u}" width="${u}" height="${u}" fill="#fff" stroke="#bbc" stroke-width="2"/>`;
+    (marks || []).forEach(([x, y, t]) => {
+      s += `<text x="${10 + x * u + u / 2}" y="${10 + (n - 1 - y) * u + u / 2 + 10}" text-anchor="middle" font-size="28" font-weight="bold" fill="${C.purple}">${t}</text>`;
+    });
+    s += `<text x="${10 + rx * u + u / 2}" y="${10 + (n - 1 - ry) * u + u / 2 + 12}" text-anchor="middle" font-size="34">🤖</text>`;
+    return wrap(n * u + 20, n * u + 20, s);
+  }
+
+  window.Vis = { tenFrames, bundles, numberLine, grid, groups, balance, pizza, dots, clock, ruler, bars, shape, twoBars, tally, robotGrid, C };
+})();
