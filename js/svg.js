@@ -6,7 +6,7 @@
   };
 
   function wrap(w, h, body, cls) {
-    return `<svg class="vis ${cls || ''}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" role="img">${body}</svg>`;
+    return `<svg class="vis ${cls || ''}" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" xmlns="http://www.w3.org/2000/svg" role="img">${body}</svg>`;
   }
 
   // Tioram: 2 rader x 5. filled = antal fyllda, extra = antal i annan färg efter dessa.

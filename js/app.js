@@ -102,18 +102,22 @@
   }
 
   function renderTask() {
+    document.body.classList.add('playing');
     const t = P.tasks[P.i];
     const title = P.mode === 'exam' ? `🏆 ${LV[P.level]}-prov` : P.mode === 'start' ? '🚀 Startkoll' : P.mode === 'key' ? '🔑 Nyckeluppgift' : `Öva ${LV[P.level]}`;
     const dots = P.tasks.map((_, k) => `<span class="dot ${k < P.i ? 'past' : k === P.i ? 'now' : ''}"></span>`).join('');
     app().innerHTML = `${topbar(P.mode === 'start' || P.mode === 'key' ? 'home' : 'area:' + P.area)}
       <div class="play">
         <div class="phead"><b>${title}</b><div class="dots">${dots}</div></div>
-        ${t.kind === 'strategi' ? '<div class="tag big">💭 Hur kan man tänka?</div>' : ''}
-        <div class="prompt">${t.prompt}</div>
-        <div class="visual">${t.visual || ''}</div>
-        <div class="answer">${t.choices ? choicesHtml(t) : keypadHtml()}</div>
-        <div id="feedback"></div>
-      </div>`;
+        <div class="qcol">
+          ${t.kind === 'strategi' ? '<div class="tag big">💭 Hur kan man tänka?</div>' : ''}
+          <div class="prompt">${t.prompt}</div>
+          ${t.visual ? `<div class="visual">${t.visual}</div>` : ''}
+          <div id="hintbox"></div>
+        </div>
+        <div class="answer ${t.choices ? 'has-choices' : 'has-keypad'}">${t.choices ? choicesHtml(t) : keypadHtml()}</div>
+      </div>
+      <div id="feedback"></div>`;
     bindAnswer(t);
   }
   const choicesHtml = t => `<div class="choices">${t.choices.map(c => `<button class="btn choice" data-choice="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
@@ -164,7 +168,6 @@
       fb.innerHTML = `<div class="card scene">${mix('oops', 100)}<div><h3>Hoppsan!</h3><p>${nm(t.scene)}</p>
         <button class="btn primary" id="retry">Försök igen</button></div></div>`;
       $('#retry').onclick = () => { const keepAttempt = P.attempt; renderTask(); P.attempt = keepAttempt; };
-      fb.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       return;
     }
     if (P.attempt === 2) {
@@ -192,9 +195,8 @@
     $('#stepbtn').onclick = () => {
       if (!last) return showSteps(t, k + 1);
       const keep = P.attempt; renderTask(); P.attempt = keep;
-      $('#feedback').innerHTML = `<div class="card soft"><ol class="mini">${st.map(s => `<li>${s.text}</li>`).join('')}</ol></div>`;
+      $('#hintbox').innerHTML = `<div class="card soft hint-steps"><ol class="mini">${st.map(s => `<li>${s.text}</li>`).join('')}</ol></div>`;
     };
-    fb.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
   function next() {
@@ -209,6 +211,7 @@
   }
 
   function finish() {
+    document.body.classList.remove('playing');
     const { mode, area: ar, level } = P;
     if (mode === 'start') return finishStart();
     if (mode === 'key') {
@@ -396,6 +399,7 @@
 
   // ---------- Navigering ----------
   function go(where) {
+    document.body.classList.remove('playing');
     window.scrollTo(0, 0);
     if (where === 'home') return House.active ? House.show() : home();
     if (where === 'parent') return parentGate();
