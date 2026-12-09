@@ -5,7 +5,8 @@ import {
   WebGLRenderer, Scene, PerspectiveCamera, Color, HemisphereLight, DirectionalLight, Group, Mesh,
   MeshLambertMaterial, MeshBasicMaterial, BoxGeometry, SphereGeometry, CylinderGeometry, CapsuleGeometry,
   ConeGeometry, TorusGeometry, PlaneGeometry, CircleGeometry, Sprite, SpriteMaterial, CanvasTexture,
-  Vector3, Fog, SRGBColorSpace, Box3, AnimationMixer, LoopRepeat
+  Vector3, Fog, SRGBColorSpace, Box3, AnimationMixer, LoopRepeat,
+  Bone, Skeleton, SkinnedMesh, Uint16BufferAttribute, Float32BufferAttribute
 } from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 
@@ -31,7 +32,7 @@ const WALL_H = 1.6, LOW_H = 0.45, T = 0.3, DOOR = 2.2;
 
 let built = false, running = false, raf = 0, last = 0;
 let renderer, scene, camera, root, hud, card, cardKey = '', toast;
-let panda, shapes, custom = null, mixer = null, clips = {}, curClip = null, legs = [], arms = [], body, head;
+let panda, shapes, custom = null, rig = null, mixer = null, clips = {}, curClip = null, legs = [], arms = [], body, head;
 const solids = []; // { x1, x2, z1, z2, off }
 const doors = {};  // id -> { group, solid }
 const mats = {};   // id -> { ring, icon }
@@ -122,6 +123,7 @@ function loadCustomPanda() {
     m.position.set(-c.x, -b2.min.y, -c.z);
     custom = new Group(); custom.add(m); panda.add(custom);
     shapes.visible = false;
+    if (!gltf.animations.length) { try { rig = autoRig(m); } catch (e) { console.warn('Pandahuset: kunde inte rigga modellen', e); } }
     if (gltf.animations.length) {
       mixer = new AnimationMixer(m);
       const find = re => gltf.animations.find(a => re.test(a.name));
@@ -130,6 +132,57 @@ function loadCustomPanda() {
     }
     console.info('Pandahuset: egen pandamodell inläst', gltf.animations.map(a => a.name));
   }, undefined, () => { /* ingen modellfil: behåll pandan av former */ });
+}
+// Modeller utan skelett: gör kroppen till en SkinnedMesh med ben för armar och ben,
+// så att pandan kan gå på riktigt. Bygger på att modellen står i T-pose (armarna rakt ut).
+const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+function autoRig(model) {
+  let bodyMesh = null, most = 0;
+  model.traverse(o => { if (o.isMesh && !o.isSkinnedMesh) { const n = o.geometry.attributes.position.count; if (/body|kropp/i.test(o.name)) { bodyMesh = o; most = 1e12; } else if (n > most) { bodyMesh = o; most = n; } } });
+  if (!bodyMesh) return null;
+  const geo = bodyMesh.geometry.clone();
+  geo.computeBoundingBox();
+  const bb = geo.boundingBox, h = bb.max.y - bb.min.y, y0 = bb.min.y, cx = (bb.min.x + bb.max.x) / 2;
+  const pos = geo.attributes.position, n = pos.count;
+  // Bålens halva bredd mäts nedanför armarna
+  let half = 0;
+  for (let i = 0; i < n; i++) if (pos.getY(i) < y0 + 0.6 * h) half = Math.max(half, Math.abs(pos.getX(i) - cx));
+  if ((bb.max.x - cx) < half * 1.5) return null; // inga utsträckta armar: rigga inte
+  const hipY = y0 + 0.4 * h, shY = y0 + 0.84 * h, shX = half * 0.8, legX = half * 0.48;
+  const root = new Bone(), spine = new Bone(), armL = new Bone(), armR = new Bone(), legL = new Bone(), legR = new Bone();
+  root.position.set(cx, 0, 0);
+  spine.position.set(0, hipY, 0); root.add(spine);
+  armL.position.set(-shX, shY - hipY, 0); armR.position.set(shX, shY - hipY, 0); spine.add(armL, armR);
+  legL.position.set(-legX, hipY, 0); legR.position.set(legX, hipY, 0); root.add(legL, legR);
+  const bones = [root, spine, armL, armR, legL, legR];
+  const si = new Uint16Array(n * 4), sw = new Float32Array(n * 4);
+  for (let i = 0; i < n; i++) {
+    const x = pos.getX(i) - cx, y = pos.getY(i);
+    const arm = smooth(half * 0.72, half * 1.05, Math.abs(x)) * smooth(y0 + 0.55 * h, y0 + 0.68 * h, y);
+    const leg = (1 - arm) * smooth(hipY + 0.07 * h, hipY - 0.07 * h, y);
+    const torso = 1 - arm - leg;
+    si.set([1, x < 0 ? 2 : 3, x < 0 ? 4 : 5, 0], i * 4);
+    sw.set([torso, arm, leg, 0], i * 4);
+  }
+  geo.setAttribute('skinIndex', new Uint16BufferAttribute(si, 4));
+  geo.setAttribute('skinWeight', new Float32BufferAttribute(sw, 4));
+  const sm = new SkinnedMesh(geo, bodyMesh.material);
+  sm.name = bodyMesh.name; sm.frustumCulled = false;
+  sm.position.copy(bodyMesh.position); sm.quaternion.copy(bodyMesh.quaternion); sm.scale.copy(bodyMesh.scale);
+  sm.add(root);
+  bodyMesh.parent.add(sm); bodyMesh.parent.remove(bodyMesh);
+  sm.updateMatrixWorld(true);
+  sm.bind(new Skeleton(bones));
+  // Svansen: lite större så att den syns uppifrån, och den får vifta
+  let tail = null;
+  model.traverse(o => { if (o.isMesh && /tail|svans/i.test(o.name)) tail = o; });
+  if (tail) {
+    tail.geometry.computeBoundingBox();
+    const c = tail.geometry.boundingBox.getCenter(new Vector3());
+    tail.geometry.translate(-c.x, -c.y, -c.z); tail.position.add(c.clone().multiply(tail.scale));
+    tail.scale.multiplyScalar(1.5);
+  }
+  return { armL, armR, legL, legR, spine, tail };
 }
 function playClip(name) {
   if (!mixer || curClip === name) return;
@@ -403,7 +456,16 @@ function step(dt, t) {
   if (custom) {
     if (mixer) { playClip(k > 0.2 ? 'walk' : 'idle'); mixer.update(dt); }
     // Utan gånganimation vaggar modellen lite när den går
-    const wob = mixer && clips.walk ? 0 : 1;
+    const wob = (mixer && clips.walk) ? 0 : rig ? 0.3 : 1;
+    if (rig) {
+      const s2 = Math.sin(walkT), idle = Math.sin(t * 1.6) * 0.05 * (1 - k);
+      rig.armL.rotation.set(-s2 * 0.7 * k, 0, 1.2 + idle);
+      rig.armR.rotation.set(s2 * 0.7 * k, 0, -1.2 - idle);
+      rig.legL.rotation.x = s2 * 0.55 * k;
+      rig.legR.rotation.x = -s2 * 0.55 * k;
+      rig.spine.rotation.y = s2 * 0.08 * k;
+      if (rig.tail) rig.tail.rotation.y = Math.sin(t * (4 + 6 * k)) * 0.5;
+    }
     custom.rotation.z = Math.sin(walkT) * 0.12 * k * wob;
     custom.position.y = Math.abs(Math.sin(walkT)) * 0.08 * k * wob + Math.sin(t * 2) * 0.01;
   }
@@ -411,7 +473,7 @@ function step(dt, t) {
   ROOMS.forEach(r => { const m = mats[r.id]; m.icon.position.y = 1.7 + Math.sin(t * 2 + r.id) * 0.12; m.icon.visible = House.isOpen(r.id); });
   // Kamera följer mjukt
   const portrait = camera.aspect < 1;
-  const off = portrait ? [0, 17, 9.5] : [0, 13, 7.5];
+  const off = debug.camOff || (portrait ? [0, 17, 9.5] : [0, 13, 7.5]);
   const tx = pos.x + off[0], ty = off[1], tz = pos.z + off[2];
   const f = Math.min(1, dt * 4);
   camera.position.x += (tx - camera.position.x) * f; camera.position.y += (ty - camera.position.y) * f; camera.position.z += (tz - camera.position.z) * f;
@@ -444,5 +506,5 @@ export function show(box) {
   ROOMS.forEach(r => { if (House.isOpen(r.id)) r.seen = true; });
   if (!running) { running = true; last = performance.now(); raf = requestAnimationFrame(loop); }
 }
-export const debug = { pos, input, keys };
+export const debug = { pos, input, keys, camOff: null };
 export function hide() { running = false; cancelAnimationFrame(raf); input.x = input.z = 0; }
