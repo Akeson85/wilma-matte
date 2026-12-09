@@ -4,7 +4,7 @@ import {
   WebGLRenderer, Scene, PerspectiveCamera, Color, HemisphereLight, DirectionalLight, Group, SRGBColorSpace, PCFShadowMap
 } from 'three';
 import { solids, fades, merge, sprite } from './house/kit.js';
-import { buildWorld, ROOMS, DOORS, START, interactives, cards, roomBits } from './house/world.js';
+import { buildWorld, ROOMS, DOORS, START, interactives, cards, roomBits, swing, tramp } from './house/world.js';
 import { createPanda, animatePanda } from './house/panda.js';
 
 let built = false, running = false, raf = 0, last = 0;
@@ -27,6 +27,17 @@ function emoji(ch, scale = 1.0) {
   return sprite((g, w, h) => { g.font = `110px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, w / 2, h / 2 + 8); }, 140, 140, scale);
 }
 const roomName = id => ROOMS.find(r => r.id === id).name;
+// Stora, tydliga skyltar över mattorna: vad rummet handlar om
+const SIGNS = { 1: ['1 2 3', '#ff8a5b'], 2: ['+  −', '#4ea8de'], 3: ['×  ÷', '#2a9d8f'], 4: ['½  ¼', '#e76f51'], 5: ['=', '#52b788'], 6: ['⏰ cm', '#f4a261'], 7: ['📊 🎲', '#43aa8b'] };
+function sign(id) {
+  const [txt, col] = SIGNS[id];
+  return sprite((g, w, h) => {
+    rr(g, 10, 10, w - 20, h - 20, 60); g.fillStyle = col; g.fill(); g.lineWidth = 14; g.strokeStyle = '#fff'; g.stroke();
+    g.font = `900 ${txt.length > 3 ? 120 : 150}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.lineWidth = 16; g.strokeStyle = 'rgba(0,0,0,.25)'; g.strokeText(txt, w / 2 + 4, h / 2 + 12);
+    g.fillStyle = '#fff'; g.fillText(txt, w / 2, h / 2 + 8);
+  }, 400, 230, 1.7);
+}
 
 // ---------- Bygg ----------
 function build() {
@@ -43,7 +54,7 @@ function build() {
 
   buildWorld(root,
     id => label(`${area(id).icon} ${roomName(id)}`, area(id).color),
-    x => emoji(typeof x === 'number' ? area(x).icon : x, 1.0),
+    x => typeof x === 'number' ? sign(x) : emoji(x, 1.0),
     id => area(id).color);
   const n = merge(root);
   // Väggar som kan bli genomskinliga kastar inga skuggor
@@ -156,7 +167,36 @@ function hits(nx, nz, rad) {
   }
   return false;
 }
-const RAD = 0.4;
+const RAD = 0.46;
+
+// ---------- Gunga och studsmatta: pandan räknar ----------
+let act = null; // { kind, t, n, lastCycle }
+function bigToast(n, text) { showToast(`<span class="bignum">${n}</span>${text ? '<br>' + text : ''}`, 2500); }
+function startActivity(kind) { act = { kind, t: 0, n: 0, cycle: 0 }; setCard(''); showToast(kind === 'swing' ? '🌈 Nu gungar vi! Räkna med mig i 2-steg…' : '🤸 Studsa! Vi räknar tiotal för varje hopp…', 2000); }
+function updateActivity(dt) {
+  act.t += dt;
+  if (act.kind === 'swing') {
+    const P = 1.5, ramp = Math.min(1, act.t / 1.5), end = act.n >= 20;
+    const a = Math.sin(act.t * Math.PI * 2 / P) * 0.75 * (end ? Math.max(0, 1 - (act.t - act.endT) / 1.2) : ramp);
+    swing.seat.rotation.x = a;
+    const sy = swing.pivotY - Math.cos(a) * swing.len, sz = swing.z + Math.sin(a) * swing.len;
+    pos.x = swing.x; pos.z = sz; heading = 0;
+    panda.position.set(pos.x, sy - 0.72, pos.z); panda.rotation.y = heading;
+    const c = Math.floor(act.t / P);
+    if (!end && c > act.cycle && act.t > 1.5) { act.cycle = c; act.n += 2; bigToast(act.n, act.n >= 20 ? 'Du räknade i 2-steg hela vägen till 20! 🎉' : ''); if (act.n >= 20) act.endT = act.t; }
+    if (end && act.t - act.endT > 1.4) { swing.seat.rotation.x = 0; pos.z = swing.z + 2.0; act = null; hop = 0.001; }
+    return;
+  }
+  // Studsmatta
+  const P = 0.8, end = act.n >= 100;
+  const ph = (act.t % P) / P, h = Math.sin(ph * Math.PI) * (end ? 0 : 1.7);
+  pos.x = tramp.x; pos.z = tramp.z;
+  panda.position.set(pos.x, 0.58 + h, pos.z); panda.rotation.y = heading += dt * 1.5;
+  tramp.bed.position.y = 0.56 - (h < 0.15 && !end ? 0.12 : 0);
+  const c = Math.floor(act.t / P);
+  if (!end && c > act.cycle) { act.cycle = c; act.n += 10; bigToast(act.n, act.n >= 100 ? 'Tio hopp, tio tiotal: 100! 🎉' : ''); if (act.n >= 100) act.endT = act.t; }
+  if (end && act.t - act.endT > 1.0) { tramp.bed.position.y = 0.56; pos.z = tramp.z + 2.0; act = null; hop = 0.001; }
+}
 
 // ---------- Saker att leka med ----------
 function trigger(it) {
@@ -168,6 +208,7 @@ function trigger(it) {
     case 'clock': it.hour = it.hour % 12 + 1; showToast(`🕒 Visarna snurrar… nu är klockan ${it.hour}!`); break;
     case 'dice': { const a = 1 + (Math.random() * 6 | 0), b = 1 + (Math.random() * 6 | 0); showToast(`🎲 Du slog ${a} och ${b}. ${a} + ${b} = ${a + b}!`); break; }
     case 'bounce': hopsLeft = 3; showToast(it.msg, 3500); break;
+    case 'swing': case 'tramp': it.cool = 1e9; startActivity(it.kind); it.done = () => { it.cool = 2.5; }; break;
     default: if (it.msg) showToast(it.msg, 4000);
   }
 }
@@ -223,6 +264,11 @@ function updateCards(dt, t) {
 }
 
 function step(dt, t) {
+  if (act) {
+    const kind = act.kind; updateActivity(dt);
+    if (!act) interactives.forEach(it => { if (it.kind === kind) it.cool = 2.5; });
+    animatePanda(dt, t, 0, walkT); followCamera(dt); return;
+  }
   let ix = input.x, iz = input.z;
   if (keys.arrowleft || keys.a) ix = -1; if (keys.arrowright || keys.d) ix = 1;
   if (keys.arrowup || keys.w) iz = -1; if (keys.arrowdown || keys.s) iz = 1;
@@ -248,7 +294,14 @@ function step(dt, t) {
   walkT += dt * (4 + speed * 2.6);
   animatePanda(dt, t, k, walkT);
 
-  ROOMS.forEach(r => { roomBits[r.id].icon.position.y = 1.7 + Math.sin(t * 2 + r.id) * 0.1; });
+  ROOMS.forEach(r => {
+    const b = roomBits[r.id], ph = t * 3 + r.id;
+    b.icon.position.y = 1.95 + Math.sin(t * 2 + r.id) * 0.12;
+    const sc = 1.7 * (1 + Math.max(0, Math.sin(ph)) * 0.12); b.icon.scale.set(sc, sc * 230 / 400, 1);
+    b.icon.material.rotation = Math.sin(t * 1.7 + r.id) * 0.08;
+    b.pulse.visible = b.icon.visible;
+    const pp = (t * 0.8 + r.id * 0.3) % 1; b.pulse.scale.setScalar(1 + pp * 0.6); b.pulse.material.opacity = 0.7 * (1 - pp);
+  });
   updateInteractives(dt, t);
   updateCards(dt, t);
 
@@ -262,7 +315,9 @@ function step(dt, t) {
     f.mats.forEach(m => { m.opacity = f.op; m.depthWrite = f.op > 0.95; });
   }
 
-  // Kameran följer mjukt
+  followCamera(dt);
+}
+function followCamera(dt) {
   const portrait = camera.aspect < 1;
   const off = debug.camOff || (portrait ? [0, 14.5, 9.8] : [0, 9.2, 6.6]);
   const f = Math.min(1, dt * 4);
