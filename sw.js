@@ -1,5 +1,5 @@
 // Gör att appen fungerar utan internet. Höj VERSION när filer ändras.
-const VERSION = 'v3';
+const VERSION = 'v4';
 const FILES = ['./', 'index.html', 'css/style.css', 'js/svg.js', 'js/tasks.js', 'js/store.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'img/bambu.svg'];
 
 self.addEventListener('install', e => {

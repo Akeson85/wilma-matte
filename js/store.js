@@ -1,20 +1,60 @@
 // Allt sparas lokalt på surfplattan (localStorage). Inget skickas någonstans.
+// Flera spelare: varje spelare har egna framsteg. PIN-koden är gemensam.
 (function () {
-  const KEY = 'wm_state_v1';
+  const META = 'wm_meta_v1';
+  const keyFor = id => id === 'p1' ? 'wm_state_v1' : `wm_state_${id}`; // p1 = den ursprungliga spelaren
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const fresh = () => ({
-    name: '', pin: null, startDone: false, placement: {}, levels: {}, stars: 0,
+    name: '', mascot: '', startDone: false, placement: {}, levels: {}, stars: 0,
     log: [], prizes: ['', '', ''], earned: [], sessions: {}
   });
+  const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || d; } catch (e) { return d; } };
+
+  // Metadata (med flytt från första versionen, där allt låg i en enda spelare)
+  let M = read(META, null);
+  if (!M) {
+    const old = read('wm_state_v1', {});
+    M = { active: 'p1', pin: old.pin || null, profiles: [{ id: 'p1', name: old.name || 'Spelare 1', test: false }] };
+    localStorage.setItem(META, JSON.stringify(M));
+  }
+  const saveMeta = () => localStorage.setItem(META, JSON.stringify(M));
+  if (!M.profiles.find(p => p.id === M.active)) M.active = M.profiles[0].id;
+
   let S;
-  try { S = Object.assign(fresh(), JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { S = fresh(); }
-  const save = () => { if (S.log.length > 6000) S.log = S.log.slice(-6000); localStorage.setItem(KEY, JSON.stringify(S)); };
+  function load() { S = Object.assign(fresh(), read(keyFor(M.active), {})); delete S.pin; }
+  load();
+  const save = () => { if (S.log.length > 6000) S.log = S.log.slice(-6000); localStorage.setItem(keyFor(M.active), JSON.stringify(S)); };
 
   const lv = (area, level) => (S.levels[`${area}-${level}`] = S.levels[`${area}-${level}`] || { practice: 0, best: 0, passed: false, passedAt: null, lastFail: null });
+  const profile = () => M.profiles.find(p => p.id === M.active);
 
   const api = {
     get s() { return S; },
+    get pin() { return M.pin; },
+    set pin(v) { M.pin = v; saveMeta(); },
+    get profiles() { return M.profiles; },
+    get profile() { return profile(); },
+    get isTest() { return !!profile().test; },
     today, save, lv,
+    switchTo(id) { if (!M.profiles.find(p => p.id === id)) return; M.active = id; saveMeta(); load(); },
+    addProfile(name, test) {
+      const id = 'p' + Date.now().toString(36);
+      M.profiles.push({ id, name: name || 'Ny spelare', test: !!test });
+      localStorage.setItem(keyFor(id), JSON.stringify(Object.assign(fresh(), { name: name || '' })));
+      saveMeta(); return id;
+    },
+    updateProfile(id, fields) {
+      const p = M.profiles.find(x => x.id === id); if (!p) return;
+      Object.assign(p, fields); saveMeta();
+      if (id === M.active && fields.name !== undefined) { S.name = fields.name; save(); }
+    },
+    removeProfile(id) {
+      if (M.profiles.length < 2) return false;
+      M.profiles = M.profiles.filter(p => p.id !== id);
+      localStorage.removeItem(keyFor(id));
+      if (M.active === id) { M.active = M.profiles[0].id; load(); }
+      saveMeta(); return true;
+    },
     logAnswer(t, ok, firstTry, mode) {
       S.log.push({ d: today(), a: t.area, l: t.level, ok, f: firstTry, tag: t.tag, m: mode });
       if (ok) S.stars += firstTry ? 2 : 1;
@@ -24,6 +64,7 @@
     examUnlocked(area, level) {
       const L = lv(area, level);
       if (L.passed) return { ok: true, again: true };
+      if (profile().test) return { ok: true };
       const prevOk = level === 0 || lv(area, level - 1).passed || (S.placement[area] || 0) >= level;
       if (!prevOk) return { ok: false, why: `Klara ${Tasks.LEVELS[level - 1]}-provet först` };
       if (L.practice < 1) return { ok: false, why: 'Öva en runda först' };
@@ -47,9 +88,14 @@
       }
       return n;
     },
-    exportData() { return JSON.stringify(S); },
-    importData(txt) { S = Object.assign(fresh(), JSON.parse(txt)); save(); },
-    reset() { const keep = { pin: S.pin, name: S.name, prizes: S.prizes }; S = Object.assign(fresh(), keep); save(); }
+    exportData() { return JSON.stringify({ meta: M, states: Object.fromEntries(M.profiles.map(p => [p.id, read(keyFor(p.id), {})])) }); },
+    importData(txt) {
+      const d = JSON.parse(txt);
+      if (d.meta && d.states) { M = d.meta; Object.entries(d.states).forEach(([id, st]) => localStorage.setItem(keyFor(id), JSON.stringify(st))); saveMeta(); }
+      else { S = Object.assign(fresh(), d); delete S.pin; save(); } // kopia från första versionen
+      load();
+    },
+    reset() { const keep = { name: S.name, mascot: S.mascot, prizes: S.prizes }; S = Object.assign(fresh(), keep); save(); }
   };
   window.Store = api;
 })();

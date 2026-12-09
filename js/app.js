@@ -5,7 +5,7 @@
   const A = Tasks.AREAS, LV = Tasks.LEVELS;
   const MEDAL = ['🥉', '🥈', '🥇'];
   const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const kidName = () => Store.s.name ? esc(Store.s.name) : 'kompis';
+  const kidName = () => Store.profile.name ? esc(Store.profile.name) : 'kompis';
 
   // ---------- Mix ----------
   // Pandan (heter Mix tills barnet döper om den i föräldravyn)
@@ -47,7 +47,8 @@
         <div class="hero">${mix('happy', 130)}
           <div class="bubble"><h1>Hej ${kidName()}!</h1><p class="hint">Jag är ${mascot()} 🐼 och jag älskar bambu och matte!</p><p>${Store.s.startDone ? 'Vilket område vill du träna i dag?' : 'Ska vi börja med en startkoll? Då vet jag var du ska börja.'}</p></div>
         </div>
-        <div class="statrow"><span class="pill">🎋 ${Store.s.stars} bambu</span><span class="pill">🔥 ${st} ${st === 1 ? 'dag' : 'dagar'} i rad</span><span class="pill">🏅 ${Store.s.earned.length} av 21 prov</span></div>
+        ${Store.isTest ? '<div class="testbar">🧪 Testläge: alla prov är upplåsta, och inget påverkar de andra spelarna.</div>' : ''}
+        <div class="statrow"><button class="pill player" data-go="players">👤 ${kidName()} · byt spelare</button><span class="pill">🎋 ${Store.s.stars} bambu</span><span class="pill">🔥 ${st} ${st === 1 ? 'dag' : 'dagar'} i rad</span><span class="pill">🏅 ${Store.s.earned.length} av 21 prov</span></div>
         ${Store.s.startDone ? '' : '<button class="btn big primary" data-start>🚀 Gör startkollen</button>'}
         <div class="areas">
           ${A.map(a => `<button class="area" style="--c:${a.color}" data-area="${a.id}">
@@ -260,11 +261,21 @@
     confetti(); bind();
   }
 
+  // ---------- Spelare ----------
+  function players() {
+    app().innerHTML = `${topbar('home')}<div class="parent"><h2>👤 Vem spelar?</h2>
+      <div class="players">${Store.profiles.map(p => `<button class="area playerbtn ${p.id === Store.profile.id ? 'on' : ''}" data-player="${p.id}">
+        <span class="aicon">${p.test ? '🧪' : '🐼'}</span><span class="aname">${esc(p.name)}</span>${p.test ? '<small>Testläge</small>' : ''}</button>`).join('')}</div>
+      <p class="hint">Nya spelare läggs till under 🔒 Förälder → Spelare.</p></div>`;
+    app().querySelectorAll('[data-player]').forEach(b => b.onclick = () => { Store.switchTo(b.dataset.player); parentOk = false; home(); });
+    bind();
+  }
+
   // ---------- Förälder ----------
   let parentOk = false;
   function parentGate() {
     if (parentOk) return parent();
-    const setting = !Store.s.pin;
+    const setting = !Store.pin;
     let code = '';
     app().innerHTML = `${topbar('home')}<div class="gate"><h2>🔒 Föräldravy</h2><p>${setting ? 'Välj en PIN-kod med 4 siffror.' : 'Skriv PIN-koden.'}</p>
       <div class="display" id="disp">&nbsp;</div><div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button class="key" data-k="${n}">${n}</button>`).join('')}
@@ -274,8 +285,8 @@
       if (k === 'back') code = code.slice(0, -1);
       else if (k === 'ok') {
         if (code.length !== 4) { $('#gmsg').textContent = '4 siffror, tack.'; return; }
-        if (setting) { Store.s.pin = code; Store.save(); parentOk = true; return parent(); }
-        if (code === Store.s.pin) { parentOk = true; return parent(); }
+        if (setting) { Store.pin = code; parentOk = true; return parent(); }
+        if (code === Store.pin) { parentOk = true; return parent(); }
         $('#gmsg').textContent = 'Fel kod.'; code = '';
       } else if (code.length < 4) code += k;
       $('#disp').textContent = '•'.repeat(code.length) || ' ';
@@ -293,7 +304,7 @@
     const areaStats = A.map(a => { const r = recent.filter(x => x.a === a.id && x.m !== 'start'); const firsts = r.filter(x => x.f); const ok = firsts.filter(x => x.ok).length; return { a, n: firsts.length, pct: firsts.length ? Math.round(ok / firsts.length * 100) : null }; });
     const tagCount = {}; recent.filter(x => !x.ok && x.f).forEach(x => tagCount[x.tag] = (tagCount[x.tag] || 0) + 1);
     const topTags = Object.entries(tagCount).sort((a, b) => b[1] - a[1]).slice(0, 6);
-    const tabs = [['overview', 'Översikt'], ['errors', 'Träna på'], ['prizes', 'Priser'], ['settings', 'Inställningar']];
+    const tabs = [['overview', 'Översikt'], ['errors', 'Träna på'], ['prizes', 'Priser'], ['players', 'Spelare'], ['settings', 'Inställningar']];
     let body = '';
     if (tab === 'overview') body = `
       <h3>Aktivitet senaste 14 dagarna</h3>
@@ -312,8 +323,15 @@
       <button class="btn primary" id="saveprize">Spara priser</button>
       <h3>Vunna priser</h3>
       ${s.earned.length ? `<table class="tbl"><tr><th>Datum</th><th>Prov</th><th>Pris</th><th>Utdelat</th></tr>${s.earned.slice().reverse().map((e, i) => { const idx = s.earned.length - 1 - i; return `<tr><td>${e.date}</td><td>${MEDAL[e.level]} ${A.find(a => a.id === e.area).name}</td><td>${esc(s.prizes[e.level] || '–')}</td><td><input type="checkbox" data-given="${idx}" ${e.given ? 'checked' : ''}></td></tr>`; }).join('')}</table>` : '<p>Inga prov klarade ännu.</p>'}`;
-    if (tab === 'settings') body = `<h3>Inställningar</h3>
-      <label class="field">Barnets namn (visas bara på den här plattan)<input id="kname" value="${esc(s.name)}" placeholder="Namn"></label>
+    if (tab === 'players') body = `<h3>Spelare</h3><p class="hint">Varje spelare har egna framsteg, egen bambu och egna medaljer. En spelare i testläge har alla prov upplåsta, så att du kan prova allt utan att påverka någon annan.</p>
+      ${Store.profiles.map(p => `<div class="prow2"><input data-pname="${p.id}" value="${esc(p.name)}">
+        <label><input type="checkbox" data-ptest="${p.id}" ${p.test ? 'checked' : ''}> Testläge</label>
+        ${p.id === Store.profile.id ? '<span class="pill">Spelar nu</span>' : `<button class="btn" data-pswitch="${p.id}">Byt hit</button>`}
+        ${Store.profiles.length > 1 ? `<button class="btn danger" data-pdel="${p.id}">Ta bort</button>` : ''}</div>`).join('')}
+      <button class="btn primary" id="psave">Spara ändringar</button>
+      <h3>Lägg till spelare</h3>
+      <div class="prow2"><input id="newp" placeholder="Namn, t.ex. Pappa"><label><input type="checkbox" id="newtest" checked> Testläge</label><button class="btn primary" id="padd">Lägg till</button></div>`;
+    if (tab === 'settings') body = `<h3>Inställningar för ${kidName()}</h3>
       <label class="field">Pandans namn (${kidName()} får döpa den)<input id="mname" value="${esc(s.mascot || '')}" placeholder="Mix"></label>
       <button class="btn primary" id="savename">Spara namn</button>
       <h3>Säkerhetskopia</h3><p class="hint">Allt sparas bara på den här plattan. Spara en kopia ibland, särskilt innan du rensar webbläsaren.</p>
@@ -322,17 +340,21 @@
       <h3>Övrigt</h3>
       <button class="btn" id="newpin">Byt PIN-kod</button>
       <button class="btn danger" id="reset">Nollställ framsteg</button>`;
-    app().innerHTML = `${topbar('home')}<div class="parent"><h2>👨‍👧 Föräldravy</h2>
+    app().innerHTML = `${topbar('home')}<div class="parent"><h2>👨‍👧 Föräldravy</h2><p class="hint">Visar ${kidName()}${Store.isTest ? ' (testläge)' : ''}. Byt spelare under fliken Spelare.</p>
       <div class="tabs">${tabs.map(([k, n]) => `<button class="tab ${k === tab ? 'on' : ''}" data-ptab="${k}">${n}</button>`).join('')}</div>${body}</div>`;
     app().querySelectorAll('[data-ptab]').forEach(b => b.onclick = () => parent(b.dataset.ptab));
     const on = (id, f) => { const e = $('#' + id); if (e) e.onclick = f; };
     on('saveprize', () => { app().querySelectorAll('[data-prize]').forEach(i => s.prizes[+i.dataset.prize] = i.value.trim()); Store.save(); parent('prizes'); });
     app().querySelectorAll('[data-given]').forEach(c => c.onchange = () => { s.earned[+c.dataset.given].given = c.checked; Store.save(); });
-    on('savename', () => { s.name = $('#kname').value.trim(); s.mascot = $('#mname').value.trim(); Store.save(); parent('settings'); });
+    on('savename', () => { s.mascot = $('#mname').value.trim(); Store.save(); parent('settings'); });
     on('exp', () => { const b = new Blob([Store.exportData()], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `matte-kopia-${Store.today()}.json`; a.click(); });
     const imp = $('#imp'); if (imp) imp.onchange = () => { const f = imp.files[0]; if (!f) return; f.text().then(t => { try { Store.importData(t); alert('Kopian är inläst.'); parent('overview'); } catch (e) { alert('Filen gick inte att läsa.'); } }); };
-    on('newpin', () => { Store.s.pin = null; Store.save(); parentOk = false; parentGate(); });
-    on('reset', () => { if (confirm('Nollställa alla framsteg, bambu och medaljer? Priser, namn och PIN behålls.')) { Store.reset(); parent('overview'); } });
+    on('psave', () => { app().querySelectorAll('[data-pname]').forEach(i => Store.updateProfile(i.dataset.pname, { name: i.value.trim() || 'Spelare' })); app().querySelectorAll('[data-ptest]').forEach(c => Store.updateProfile(c.dataset.ptest, { test: c.checked })); parent('players'); });
+    on('padd', () => { const n = $('#newp').value.trim(); if (!n) return; Store.addProfile(n, $('#newtest').checked); parent('players'); });
+    app().querySelectorAll('[data-pswitch]').forEach(b => b.onclick = () => { Store.switchTo(b.dataset.pswitch); parent('players'); });
+    app().querySelectorAll('[data-pdel]').forEach(b => b.onclick = () => { const p = Store.profiles.find(x => x.id === b.dataset.pdel); if (confirm(`Ta bort ${p.name} och alla framsteg för den spelaren?`)) { Store.removeProfile(p.id); parent('players'); } });
+    on('newpin', () => { Store.pin = null; parentOk = false; parentGate(); });
+    on('reset', () => { if (confirm(`Nollställa alla framsteg, bambu och medaljer för ${Store.profile.name}? Priser, namn och PIN behålls.`)) { Store.reset(); parent('overview'); } });
     bind();
   }
 
@@ -369,6 +391,7 @@
     if (where === 'home') return home();
     if (where === 'parent') return parentGate();
     if (where === 'print') return printMenu();
+    if (where === 'players') return players();
     if (where.startsWith('area:')) return area(+where.slice(5));
   }
   function bind() {
