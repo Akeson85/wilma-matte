@@ -50,6 +50,7 @@
         ${Store.isTest ? '<div class="testbar">🧪 Testläge: alla prov är upplåsta, och inget påverkar de andra spelarna.</div>' : ''}
         <div class="statrow"><button class="pill player" data-go="players">👤 ${kidName()} · byt spelare</button><span class="pill">🎋 ${Store.s.stars} bambu</span><span class="pill">🔥 ${st} ${st === 1 ? 'dag' : 'dagar'} i rad</span><span class="pill">🏅 ${Store.s.earned.length} av 21 prov</span></div>
         ${Store.s.startDone ? '' : '<button class="btn big primary" data-start>🚀 Gör startkollen</button>'}
+        <button class="btn big house" data-house>🏠 Gå in i pandahuset</button>
         <div class="areas">
           ${A.map(a => `<button class="area" style="--c:${a.color}" data-area="${a.id}">
             <span class="aicon">${a.icon}</span><span class="aname">${a.name}</span>
@@ -102,9 +103,9 @@
 
   function renderTask() {
     const t = P.tasks[P.i];
-    const title = P.mode === 'exam' ? `🏆 ${LV[P.level]}-prov` : P.mode === 'start' ? '🚀 Startkoll' : `Öva ${LV[P.level]}`;
+    const title = P.mode === 'exam' ? `🏆 ${LV[P.level]}-prov` : P.mode === 'start' ? '🚀 Startkoll' : P.mode === 'key' ? '🔑 Nyckeluppgift' : `Öva ${LV[P.level]}`;
     const dots = P.tasks.map((_, k) => `<span class="dot ${k < P.i ? 'past' : k === P.i ? 'now' : ''}"></span>`).join('');
-    app().innerHTML = `${topbar(P.mode === 'start' ? 'home' : 'area:' + P.area)}
+    app().innerHTML = `${topbar(P.mode === 'start' || P.mode === 'key' ? 'home' : 'area:' + P.area)}
       <div class="play">
         <div class="phead"><b>${title}</b><div class="dots">${dots}</div></div>
         ${t.kind === 'strategi' ? '<div class="tag big">💭 Hur kan man tänka?</div>' : ''}
@@ -210,6 +211,14 @@
   function finish() {
     const { mode, area: ar, level } = P;
     if (mode === 'start') return finishStart();
+    if (mode === 'key') {
+      House.unlock(ar);
+      const a = A.find(x => x.id === ar);
+      app().innerHTML = `${topbar('home')}<div class="result">${mix('party', 140)}<h2>Du hittade nyckeln! 🔑</h2>
+        <p class="big">Nu är rummet för ${a.icon} ${a.name} öppet i pandahuset.</p>
+        <button class="btn primary big" data-go="home">🏠 Gå dit</button></div>`;
+      confetti(); return bind();
+    }
     if (mode === 'practice') {
       const base = 10;
       const score = P.firstTryOk;
@@ -388,7 +397,7 @@
   // ---------- Navigering ----------
   function go(where) {
     window.scrollTo(0, 0);
-    if (where === 'home') return home();
+    if (where === 'home') return House.active ? House.show() : home();
     if (where === 'parent') return parentGate();
     if (where === 'print') return printMenu();
     if (where === 'players') return players();
@@ -397,11 +406,15 @@
   function bind() {
     app().querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
     app().querySelectorAll('[data-area]').forEach(b => b.onclick = () => go('area:' + b.dataset.area));
+    app().querySelectorAll('[data-house]').forEach(b => b.onclick = () => House.enter());
     app().querySelectorAll('[data-start]').forEach(b => b.onclick = () => startSession('start', Tasks.startCheck()));
     app().querySelectorAll('[data-practice]').forEach(b => b.onclick = () => { const [ar, l] = b.dataset.practice.split('-').map(Number); startSession('practice', Tasks.makeSet(ar, l, 10), ar, l); });
     app().querySelectorAll('[data-exam]').forEach(b => b.onclick = () => { const [ar, l] = b.dataset.exam.split('-').map(Number); startSession('exam', Tasks.examSet(ar, l), ar, l); });
   }
 
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  // Pandahuset: nyckeluppgiften är tre övningsuppgifter (Brons) från rummets område
+  window.App = { go, startKey: id => startSession('key', Tasks.makeSet(id, 0, 3), id, 0) };
   home();
+  if (Store.s.useHouse) House.enter();
 })();

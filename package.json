@@ -1,0 +1,12 @@
+{
+  "name": "pandamatte",
+  "private": true,
+  "description": "Bara för att bygga 3D-delen (pandahuset). Resten av appen har inget byggsteg.",
+  "scripts": {
+    "build:house": "esbuild src/house3d.js --bundle --minify --format=esm --outfile=js/house3d.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.0",
+    "three": "0.187.0"
+  }
+}
