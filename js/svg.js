@@ -2,7 +2,7 @@
 (function () {
   const C = {
     ink: '#2b2d42', fill: '#ff8a5b', fill2: '#4ea8de', empty: '#ffffff', soft: '#e9ecf5',
-    green: '#2a9d8f', yellow: '#ffd166', purple: '#2d6a4f'
+    green: '#2a9d8f', grey: '#c9cfd6', yellow: '#ffd166', purple: '#2d6a4f'
   };
 
   function wrap(w, h, body, cls) {
@@ -10,23 +10,23 @@
   }
 
   // Tioram: 2 rader x 5. filled = antal fyllda, extra = antal i annan färg efter dessa.
-  function tenFrame(filled, extra = 0, x0 = 0) {
+  function tenFrame(filled, extra = 0, x0 = 0, col2) {
     let s = '';
     for (let i = 0; i < 10; i++) {
       const r = Math.floor(i / 5), c = i % 5;
       const x = x0 + 10 + c * 44, y = 10 + r * 44;
       s += `<rect x="${x}" y="${y}" width="40" height="40" rx="6" fill="${C.empty}" stroke="${C.ink}" stroke-width="2"/>`;
       if (i < filled) s += `<circle cx="${x + 20}" cy="${y + 20}" r="14" fill="${C.fill}"/>`;
-      else if (i < filled + extra) s += `<circle cx="${x + 20}" cy="${y + 20}" r="14" fill="${C.fill2}"/>`;
+      else if (i < filled + extra) s += `<circle cx="${x + 20}" cy="${y + 20}" r="14" fill="${col2 || C.fill2}"/>`;
     }
     return s;
   }
-  function tenFrames(a, b = 0) {
+  function tenFrames(a, b = 0, col2) {
     // Visar a (orange) och b (blå). Fyller första ramen till 10 först.
     const first = Math.min(a, 10), firstExtra = Math.min(b, 10 - first);
     const rest = b - firstExtra;
-    if (a + b <= 10) return wrap(240, 100, tenFrame(first, firstExtra));
-    return wrap(490, 100, tenFrame(first, firstExtra) + tenFrame(0, rest, 245));
+    if (a + b <= 10) return wrap(240, 100, tenFrame(first, firstExtra, 0, col2));
+    return wrap(490, 100, tenFrame(first, firstExtra, 0, col2) + tenFrame(0, rest, 245, col2));
   }
 
   // Buntar om tio + lösa pinnar (+ hundratalsplattor)
@@ -108,7 +108,7 @@
         <rect x="260" y="100" width="120" height="44" rx="10" fill="${C.yellow}" stroke="${C.ink}" stroke-width="2"/>
         <text x="320" y="130" text-anchor="middle" font-size="24" font-weight="bold" fill="${C.ink}">${right}</text>
       </g>`;
-    return wrap(400, 200, s);
+    return wrap(400, 110, `<g transform="translate(0 -85)">${s}</g>`);
   }
 
   // Pizza/cirkel delad i parts lika delar (eller olika om unequal), shaded = antal färgade

@@ -112,7 +112,9 @@
         <div class="qcol">
           ${t.kind === 'strategi' ? '<div class="tag big">💭 Hur kan man tänka?</div>' : ''}
           <div class="prompt">${t.prompt}</div>
+          ${t.sub ? `<div class="sub">${t.sub}</div>` : ''}
           ${t.visual ? `<div class="visual">${t.visual}</div>` : ''}
+          ${P.mode !== 'exam' && t.steps.length ? '<button class="btn ghost howbtn" id="howbtn">💡 Hur gör jag?</button>' : ''}
           <div id="hintbox"></div>
         </div>
         <div class="answer ${t.choices ? 'has-choices' : 'has-keypad'}">${t.choices ? choicesHtml(t) : keypadHtml()}</div>
@@ -126,6 +128,12 @@
       <button class="key" data-key="back">⌫</button><button class="key" data-key="0">0</button><button class="key ok" data-key="ok">OK</button></div>`;
 
   function bindAnswer(t) {
+    const hb = $('#howbtn');
+    if (hb) hb.onclick = () => {
+      P.hinted = true; hb.remove();
+      const st = t.steps[0];
+      $('#hintbox').innerHTML = `<div class="card soft hint-steps">${mix('think', 44)}<div>${st.text}${st.visual ? `<div class="visual small">${st.visual}</div>` : ''}</div></div>`;
+    };
     app().querySelectorAll('[data-choice]').forEach(b => b.onclick = () => check(t, b.dataset.choice));
     app().querySelectorAll('[data-key]').forEach(b => b.onclick = () => {
       const k = b.dataset.key;
@@ -141,6 +149,7 @@
 
   function check(t, given) {
     const ok = String(given).trim() === t.answer;
+    if (P.hinted && P.attempt === 1) P.attempt = 1.5; // hjälp = 1 bambu i stället för 2
     lockAnswer();
     const fb = $('#feedback');
     if (ok) {
@@ -162,7 +171,7 @@
       fb.innerHTML = `<div class="card soft">${mix('oops', 70)}<p>Oj! Den tittar vi på efter provet.</p></div>`;
       setTimeout(next, 1300); return;
     }
-    if (P.attempt === 1) {
+    if (P.attempt < 2) {
       Store.logAnswer(t, false, true, P.mode);
       P.attempt = 2; P.input = '';
       fb.innerHTML = `<div class="card scene">${mix('oops', 100)}<div><h3>Hoppsan!</h3><p>${nm(t.scene)}</p>
@@ -200,7 +209,7 @@
   }
 
   function next() {
-    P.i++; P.attempt = 1; P.input = '';
+    P.i++; P.attempt = 1; P.input = ''; P.hinted = false;
     if (P.i < P.tasks.length) renderTask(); else finish();
   }
 
@@ -386,7 +395,7 @@
     const sheet = document.createElement('div'); sheet.id = 'print';
     sheet.innerHTML = `<div class="sheet"><div class="shead"><h1>${a.icon} ${a.name} – ${LV[level]}</h1><span>Namn: ____________ Datum: ________</span></div>
       <p class="sinfo">Rita gärna hur du tänker i rutan!</p>
-      <div class="sgrid">${tasks.map((t, i) => `<div class="stask"><b>${i + 1}.</b> ${t.prompt}${t.visual ? `<div class="svis">${t.visual}</div>` : ''}
+      <div class="sgrid">${tasks.map((t, i) => `<div class="stask"><b>${i + 1}.</b> ${t.prompt}${t.sub ? `<div class="ssub">${t.sub}</div>` : ''}${t.visual ? `<div class="svis">${t.visual}</div>` : ''}
         ${t.choices ? `<div class="sch">${t.choices.map(c => `<span>☐ ${esc(c)}</span>`).join('')}</div>` : '<div class="sans">Svar: ________</div>'}</div>`).join('')}</div></div>
       <div class="sheet facit"><h2>Facit – ${a.name} ${LV[level]}</h2><ol>${tasks.map(t => `<li>${esc(t.answer)} <small>(${t.steps.map(s => s.text).join(' ')})</small></li>`).join('')}</ol>
       <p class="sinfo">Tips: Fråga "hur tänkte du?" på ett par uppgifter, även de rätta.</p></div>`;

@@ -225,3 +225,13 @@ body.playing .stars { padding: 6px 14px; }
 /* SVG-bilderna har egen storlek och krymper i proportion */
 .visual .vis, .visual .vis.wide { width: auto; height: auto; max-width: 100%; }
 .visual { width: 100%; }
+/* Hjälprad och "Hur gör jag?" */
+.sub { color: #44564c; font-size: clamp(.9rem, 2.4vh, 1.1rem); text-align: center; margin: -2px 0 4px; max-width: 640px; }
+.howbtn { min-height: 40px; padding: 6px 14px; margin: 2px; font-size: .9rem; }
+.hint-steps { display: flex; gap: 10px; align-items: center; text-align: left; }
+@media print { .ssub { font-size: 10pt; color: #444; margin: 1mm 0; } }
+.hint-steps .visual.small .vis { max-height: min(110px, 13vh); }
+@media (orientation: portrait) {
+  .play:has(#hintbox:not(:empty)) .key { height: clamp(42px, 6.2vh, 76px); }
+  .play:has(#hintbox:not(:empty)) .visual .vis { max-height: min(200px, 19vh); }
+}

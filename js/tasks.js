@@ -56,38 +56,38 @@
   // ---------- 1. Tal och tiotal ----------
   const a1 = [
     [ // Brons
-      () => { const n = R(1, 9); return T({ prompt: `Hur många fattas för att det ska bli 10?`, visual: V.tenFrames(n), answer: 10 - n, tag: 'tiokamrat',
+      () => { const n = R(1, 9); return T({ prompt: `Hur många prickar till behövs för att fylla alla 10 rutor?`, sub: `Räkna de tomma rutorna.`, visual: V.tenFrames(n), answer: 10 - n, tag: 'tiokamrat',
         scene: `Mix skulle fylla äggkartongen med 10 ägg men räknade fel och fick ett ägg på huvudet! 🥚 Titta på de tomma rutorna, de visar hur många som fattas.`,
         steps: [{ text: `Det finns ${n} prickar.`, visual: V.tenFrames(n) }, { text: `Räkna de tomma rutorna: ${10 - n} st.`, visual: V.tenFrames(n, 10 - n) }, { text: `${n} och ${10 - n} är tiokamrater. Skriv ${10 - n}!` }] }); },
-      () => { const n = R(4, 10), a = R(1, n - 1); return T({ prompt: `${n} är ${a} och ?`, visual: V.dots(a, V.C.fill) + '<span class="plus">+</span>' + '<span class="q">?</span>', answer: n - a, tag: 'uppdelning',
-        scene: `Mix gömde några godisar under en kopp och glömde hur många! 🍬 Om det fanns ${n} och ${a} syns, hur många är gömda?`,
-        steps: [{ text: `Hela är ${n}. En del är ${a}.`, visual: V.tenFrames(a, n - a) }, { text: `Räkna de blå: det är den andra delen, ${n - a}.` }] }); },
-      () => { const n = R(5, 18); return T({ prompt: `Vilket tal kommer före ${n}?`, answer: n - 1, tag: 'tallinje', visual: V.numberLine({ min: n - 4, max: n + 4, labels: [n], arrow: n }),
+      () => { const n = R(4, 10), a = R(1, n - 1); return T({ prompt: `Här finns ${n} prickar. ${a} är orange. Hur många är grå?`, sub: `${a} + ? = ${n}`, visual: V.tenFrames(a, n - a, V.C.grey), answer: n - a, tag: 'uppdelning',
+        scene: `Mix räknade alla prickar, både orange och grå, och trodde att det var svaret. Bambun ramlade ur famnen! 🎋 Räkna bara de grå: de är den andra delen av ${n}.`,
+        steps: [{ text: `Alla prickar tillsammans är ${n}. ${a} av dem är orange.`, visual: V.tenFrames(a, n - a, V.C.grey) }, { text: `Räkna de grå: ${n - a}. Alltså ${a} + ${n - a} = ${n}.` }] }); },
+      () => { const n = R(5, 18); return T({ prompt: `Vilket tal kommer precis före ${n}?`, sub: `Ett steg bakåt på tallinjen.`, answer: n - 1, tag: 'tallinje', visual: V.numberLine({ min: n - 4, max: n + 4, labels: [n], arrow: n }),
         scene: `Mix gick baklänges på tallinjen men tittade åt fel håll och krockade med en lyktstolpe! 🙈 Före betyder ett steg bakåt.`,
         steps: [{ text: `Ett steg bakåt från ${n}.`, visual: V.numberLine({ min: n - 4, max: n + 4, labels: [n], hops: [[n, n - 1, '−1']] }) }] }); }
     ],
     [ // Silver
-      () => { const t = R(2, 9), o = R(0, 9); return T({ prompt: `Vilket tal är ${t} tiotal och ${o} ental?`, visual: V.bundles(0, t, o), answer: t * 10 + o, tag: 'tiotal',
+      () => { const t = R(2, 9), o = R(0, 9); return T({ prompt: `Hur många pinnar är det?`, sub: `En bunt = 10 pinnar. Här är ${t} buntar och ${o} lösa.`, visual: V.bundles(0, t, o), answer: t * 10 + o, tag: 'tiotal',
         scene: `Mix skulle köpa ${t * 10 + o} bullar men skrev ${t}0${o} på lappen. Bagaren kom med en hel lastbil bullar! 🚚 ${t} buntar är ${t} tior, och de bor på tiotalsplatsen.`,
         steps: [{ text: `${t} buntar med 10 = ${t * 10}.`, visual: V.bundles(0, t, 0) }, { text: `${t * 10} och ${o} lösa blir ${t * 10 + o}.` }] }); },
-      () => { const n = R(12, 98); return T({ prompt: `Hur många tiotal finns i ${n}?`, answer: Math.floor(n / 10), tag: 'tiotal', visual: V.bundles(0, Math.floor(n / 10), n % 10),
+      () => { const n = R(12, 98); return T({ prompt: `Hur många tiotal finns i ${n}?`, sub: `Tiotal = hela buntar med 10. Titta på bilden.`, answer: Math.floor(n / 10), tag: 'tiotal', visual: V.bundles(0, Math.floor(n / 10), n % 10),
         scene: `Mix trodde att alla siffror var ental och försökte räkna ${n} pinnar en och en. Mix somnade efter halva! 😴 Den första siffran säger hur många buntar om tio.`,
         steps: [{ text: `Titta på buntarna: det är ${Math.floor(n / 10)} st. Siffran ${Math.floor(n / 10)} står först i ${n}.` }] }); },
-      () => { const t = R(1, 9) * 10 + pick([0, 5]); return T({ prompt: `Vilket tal pekar pilen på?`, visual: V.numberLine({ min: 0, max: 100, step: 5, bigStep: 10, labels: [0, 50, 100], arrow: t }), answer: t, tag: 'tallinje',
+      () => { const t = R(1, 9) * 10 + pick([0, 5]); return T({ prompt: `Vilket tal pekar pilen på?`, sub: `Varje långt streck är 10 mer.`, visual: V.numberLine({ min: 0, max: 100, step: 5, bigStep: 10, labels: [0, 50, 100], arrow: t }), answer: t, tag: 'tallinje',
         scene: `Mix hoppade längs tallinjen med långa tiohopp men tappade räkningen och landade i en vattenpöl! 💦 Räkna strecken från 0 eller 50: varje långt streck är 10.`,
         steps: [{ text: `Varje stort streck är 10 mer.`, visual: V.numberLine({ min: 0, max: 100, step: 5, bigStep: 10, labels: 'all', arrow: t }) }, { text: `Pilen pekar på ${t}.` }] }); },
-      () => { let a = R(11, 99), b = R(11, 99); if (Math.random() < .3) b = Number(String(a).split('').reverse().join('')) || b; const right = a > b ? '>' : a < b ? '<' : '='; return T({ prompt: `Vilket tecken ska stå mellan? <b>${a} ? ${b}</b>`, choices: ['<', '=', '>'], answer: right, tag: 'jamfora',
+      () => { let a = R(11, 99), b = R(11, 99); if (Math.random() < .3) b = Number(String(a).split('').reverse().join('')) || b; const right = a > b ? '>' : a < b ? '<' : '='; return T({ prompt: `Vilket stämmer?`, sub: `< betyder mindre än, > betyder större än. Gapet pekar mot det största talet.`, choices: [`${a} < ${b}`, `${a} = ${b}`, `${a} > ${b}`], answer: `${a} ${right} ${b}`, tag: 'jamfora',
         scene: `Mix tittade bara på entalen och trodde att 29 var mer än 41. Mix bytte till sig 29 kronor mot 41 och blev lurad! 😅 Krokodilen gapar alltid mot det största talet.`,
         steps: [{ text: `Jämför tiotalen först: ${Math.floor(a / 10)} tiotal mot ${Math.floor(b / 10)} tiotal.`, visual: V.bundles(0, Math.floor(a / 10), a % 10) + V.bundles(0, Math.floor(b / 10), b % 10) }, { text: `Rätt tecken: ${a} ${right} ${b}.` }] }); }
     ],
     [ // Guld
-      () => { const h = R(1, 9), t = R(0, 9), o = R(0, 9); return T({ prompt: `Vilket tal är ${h} hundratal, ${t} tiotal och ${o} ental?`, visual: V.bundles(h, t, o), answer: h * 100 + t * 10 + o, tag: 'tiotal',
+      () => { const h = R(1, 9), t = R(0, 9), o = R(0, 9); return T({ prompt: `Vilket tal är ${h} hundratal, ${t} tiotal och ${o} ental?`, sub: `Gul platta = 100, bunt = 10, pinne = 1.`, visual: V.bundles(h, t, o), answer: h * 100 + t * 10 + o, tag: 'tiotal',
         scene: `Mix byggde ett torn av hundraplattor, tiobuntar och pinnar, men satte plattorna längst bak. Tornet ramlade! 🏗️ Hundratalen står först, sedan tiotal, sist ental.`,
         steps: [{ text: `${h} hundra = ${h * 100}. ${t} tior = ${t * 10}. ${o} ental.` }, { text: `${h * 100} + ${t * 10} + ${o} = ${h * 100 + t * 10 + o}.` }] }); },
-      () => { const n = R(11, 99) * 10; return T({ prompt: `Hur många tiotal finns i ${n}?`, answer: n / 10, tag: 'tiotal', visual: V.bundles(Math.floor(n / 100), (n / 10) % 10, 0),
+      () => { const n = R(11, 99) * 10; return T({ prompt: `Hur många tiotal finns i ${n}?`, sub: `En hundraplatta är 10 tiotal.`, answer: n / 10, tag: 'tiotal', visual: V.bundles(Math.floor(n / 100), (n / 10) % 10, 0),
         scene: `Mix räknade bara tiotalen som inte satt ihop i hundraplattor och fick ${(n / 10) % 10}. Men en hundraplatta är ju 10 tiobuntar som limmats ihop! 🧩`,
         steps: [{ text: `Varje hundraplatta är 10 tiotal: ${Math.floor(n / 100)} plattor = ${Math.floor(n / 100) * 10} tiotal.` }, { text: `Plus ${(n / 10) % 10} tiotal = ${n / 10} tiotal.` }] }); },
-      () => { const t = R(1, 9) * 100 + pick([0, 50]); return T({ prompt: `Vilket tal pekar pilen på?`, visual: V.numberLine({ min: 0, max: 1000, step: 50, bigStep: 100, labels: [0, 500, 1000], arrow: t }), answer: t, tag: 'tallinje',
+      () => { const t = R(1, 9) * 100 + pick([0, 50]); return T({ prompt: `Vilket tal pekar pilen på?`, sub: `Här är varje långt streck 100.`, visual: V.numberLine({ min: 0, max: 1000, step: 50, bigStep: 100, labels: [0, 500, 1000], arrow: t }), answer: t, tag: 'tallinje',
         scene: `Mix trodde att varje streck var 1 och kom bara till 9. Mix väntade på bussen vid fel hållplats! 🚌 Här är varje stort streck 100.`,
         steps: [{ text: `Stora streck = 100, små streck = 50.`, visual: V.numberLine({ min: 0, max: 1000, step: 50, bigStep: 100, labels: 'all', arrow: t }) }] }); }
     ]
@@ -99,7 +99,7 @@
       () => { const a = R(1, 8), b = R(1, 9 - a); return T({ prompt: `${a} + ${b} = ?`, visual: V.tenFrames(a, b), answer: a + b, tag: 'uppdelning',
         scene: `Mix lade ${a} röda och ${b} blå kulor i en låda men räknade de röda två gånger. Lådan sprack! 📦 Räkna alla prickar i ramen.`,
         steps: [{ text: `${a} orange och ${b} blå. Tillsammans ${a + b}.`, visual: V.tenFrames(a, b) }] }); },
-      () => { const a = R(1, 8), b = R(1, 9 - a), s = a + b; return T({ prompt: `${a} + ${b} = ${s}. Då är ${s} − ${b} = ?`, answer: a, tag: 'familj', visual: V.tenFrames(a, b),
+      () => { const a = R(1, 8), b = R(1, 9 - a), s = a + b; return T({ prompt: `Om ${a} + ${b} = ${s}, vad är då ${s} − ${b}?`, sub: `Plus och minus hör ihop.`, answer: a, tag: 'familj', visual: V.tenFrames(a, b),
         scene: `Mix räknade om allt från början fast svaret redan fanns! Mix svettades som en isglass i solen. 🍦 Plus och minus är samma familj: tar man bort de ${b} blå finns ${a} kvar.`,
         steps: [{ text: `${s} är ${a} och ${b}. Ta bort ${b}.`, visual: V.tenFrames(a, b) }, { text: `Kvar blir ${a}.` }] }); },
       () => { const a = R(11, 18), b = R(1, a - 10); return T({ prompt: `${a} − ${b} = ?`, answer: a - b, tag: 'familj', visual: V.numberLine({ min: a - b - 2, max: a + 2, labels: [a], arrow: a }),
@@ -125,7 +125,7 @@
         return T({ prompt: `${A} − ${b} = ?`, answer: d, tag: 'minus2', visual: '',
         scene: `Mix försökte ta ${b % 10} kakor från en tallrik med ${A % 10} och tog ${A % 10} från ${b % 10} i stället. Kakorna protesterade! 🍪 Tänk minus som avståndet mellan talen på tallinjen.`,
         steps: [{ text: `Hoppa från ${b} upp till ${A}.`, visual: V.numberLine({ min: b - 2, max: A + 2, labels: [], hops }) }, { text: `Lägg ihop hoppen: ${hops.map(h => h[2].slice(1)).join(' + ')} = ${d}.` }] }); },
-      () => { const a = R(21, 79), b = R(11, 99 - a), est = Math.round(a / 10) * 10 + Math.round(b / 10) * 10; const right = a + b; const wrong = [right + 10, right - 10, right + 100].filter(x => x > 0); return T({ prompt: `Vilket svar är rimligt? <b>${a} + ${b}</b>`, choices: uniqChoices(right, wrong), answer: String(right), tag: 'plus2',
+      () => { const a = R(21, 79), b = R(11, 99 - a), est = Math.round(a / 10) * 10 + Math.round(b / 10) * 10; const right = a + b; const wrong = [right + 10, right - 10, right + 100].filter(x => x > 0); return T({ prompt: `Vad blir ${a} + ${b}?`, sub: `Tänk först ungefär: ${Math.round(a / 10) * 10} + ${Math.round(b / 10) * 10}. Välj sedan rätt svar.`, choices: uniqChoices(right, wrong), answer: String(right), tag: 'plus2',
         scene: `Mix gissade på måfå och sa att det blev hundra till. Mix fick bära så många äpplen att armarna blev långa som spagetti! 🍝 Gör ett överslag: ungefär ${Math.round(a / 10) * 10} + ${Math.round(b / 10) * 10} = ${est}.`,
         steps: [{ text: `Avrunda: ${a} ≈ ${Math.round(a / 10) * 10}, ${b} ≈ ${Math.round(b / 10) * 10}. Ungefär ${est}.` }, { text: `Det svar som ligger närmast ${est} och slutar rätt är ${right}.` }] }); }
     ]
@@ -134,21 +134,21 @@
   // ---------- 3. Gånger och delat ----------
   const a3 = [
     [
-      () => { const n = R(2, 10); return T({ prompt: `Vad är dubbelt av ${n}?`, answer: 2 * n, tag: 'dubbelt', visual: V.dots(n, V.C.fill) + V.dots(n, V.C.fill2),
+      () => { const n = R(2, 10); return T({ prompt: `Vad är dubbelt av ${n}?`, sub: `Dubbelt = lika många en gång till.`, answer: 2 * n, tag: 'dubbelt', visual: V.dots(n, V.C.fill) + V.dots(n, V.C.fill2),
         scene: `Mix skulle baka dubbelt så många bullar men bakade bara ${n + 1}. Kalaset fick dela på smulor! 🧁 Dubbelt betyder lika många en gång till.`,
         steps: [{ text: `${n} och ${n} till.`, visual: V.dots(n, V.C.fill) + V.dots(n, V.C.fill2) }, { text: `${n} + ${n} = ${2 * n}.` }] }); },
-      () => { const n = R(1, 10) * 2; return T({ prompt: `Vad är hälften av ${n}?`, answer: n / 2, tag: 'dubbelt', visual: V.dots(n),
+      () => { const n = R(1, 10) * 2; return T({ prompt: `Vad är hälften av ${n}?`, sub: `Dela i två lika stora högar.`, answer: n / 2, tag: 'dubbelt', visual: V.dots(n),
         scene: `Mix delade ${n} kulor med sin kompis men gav kompisen bara en. Det var inte så snällt! 😬 Hälften är två lika stora högar.`,
         steps: [{ text: `Dela i två lika högar.`, visual: V.groups(2, n / 2) }, { text: `${n / 2} i varje.` }] }); },
-      () => { const s = pick([2, 5, 10]), st = R(1, 5) * s; return T({ prompt: `Fortsätt hoppa: ${st}, ${st + s}, ${st + 2 * s}, ?`, answer: st + 3 * s, tag: 'skutt', visual: V.numberLine({ min: st, max: st + 3 * s, step: s, labels: [st, st + s, st + 2 * s] }),
+      () => { const s = pick([2, 5, 10]), st = R(1, 5) * s; return T({ prompt: `Vilket tal kommer sedan? ${st}, ${st + s}, ${st + 2 * s} …`, sub: `Talen hoppar lika långt varje gång.`, answer: st + 3 * s, tag: 'skutt', visual: V.numberLine({ min: st, max: st + 3 * s, step: s, labels: [st, st + s, st + 2 * s] }),
         scene: `Mix hoppade ${s}-hopp i trappan men tog plötsligt ett pyttesteg och snubblade! 🪜 Hoppen är alltid ${s} långa.`,
         steps: [{ text: `Varje hopp är +${s}.`, visual: V.numberLine({ min: st, max: st + 3 * s, step: s, labels: [st], hops: [[st, st + s, '+' + s], [st + s, st + 2 * s, '+' + s], [st + 2 * s, st + 3 * s, '+' + s]] }) }] }); }
     ],
     [
-      () => { const r = R(2, 5), c = R(2, 6); return T({ prompt: `${r} · ${c} = ?`, visual: V.grid(r, c), answer: r * c, tag: 'ganger',
+      () => { const r = R(2, 5), c = R(2, 6); return T({ prompt: `${r} · ${c} = ?`, sub: `· betyder gånger: ${r} rader med ${c} i varje.`, visual: V.grid(r, c), answer: r * c, tag: 'ganger',
         scene: `Mix bjöd på kalas: ${r} tallrikar med ${c} jordgubbar på varje. Mix räknade ${r} + ${c} och några gäster blev utan! 🍓 ${r} · ${c} betyder ${r} rader med ${c} i varje.`,
         steps: [{ text: `${r} rader med ${c} i varje.`, visual: V.grid(r, c) }, { text: `${Array(r).fill(c).join(' + ')} = ${r * c}.` }] }); },
-      () => { const t = pick([2, 5, 10]), n = R(1, 10); return T({ prompt: `${n} · ${t} = ?`, answer: n * t, tag: 'skutt', visual: '',
+      () => { const t = pick([2, 5, 10]), n = R(1, 10); return T({ prompt: `${n} · ${t} = ?`, sub: `${n} grupper med ${t} i varje.`, answer: n * t, tag: 'skutt', visual: n <= 5 && t <= 5 ? V.groups(n, t) : '',
         scene: `Mix skulle räkna ${n} högar med ${t} i varje men räknade bara en hög. Var är resten? 🔍 Hoppa ${t} i taget ${n} gånger.`,
         steps: [{ text: `Hoppa ${t}-hopp ${n} gånger.`, visual: V.numberLine({ min: 0, max: n * t, step: t, labels: 'all', hops: Array.from({ length: n }, (_, i) => [i * t, (i + 1) * t, '']) }) }, { text: `Du landar på ${n * t}.` }] }); },
       () => { const g = R(2, 4), e = R(2, 5), n = g * e; return T({ prompt: `${n} godisar delas lika på ${g} kompisar. Hur många får var och en?`, answer: e, tag: 'delat', visual: V.dots(n),
@@ -156,10 +156,10 @@
         steps: [{ text: `Dela ut ett i taget till ${g} skålar.`, visual: V.groups(g, e) }, { text: `Varje skål får ${e}.` }] }); }
     ],
     [
-      () => { const a = R(2, 9), b = R(2, 9); return T({ prompt: `${a} · ${b} = ${b} · ?`, answer: a, tag: 'ganger', visual: V.grid(a, b),
+      () => { const a = R(2, 9), b = R(2, 9); return T({ prompt: `${a} · ${b} = ${b} · ?`, sub: `Vrid rutnätet: blir det fler prickar?`, answer: a, tag: 'ganger', visual: V.grid(a, b),
         scene: `Mix vred på rutnätet och trodde att det blev fler prickar. Men inga prickar ramlade av! 🔄 Samma rutnät åt andra hållet.`,
         steps: [{ text: `${a} rader med ${b} = ${b} kolumner med ${a}.`, visual: V.grid(a, b) }, { text: `Svaret är ${a}.` }] }); },
-      () => { const t = pick([2, 5, 10, 3, 4]), b = R(2, 10); return T({ prompt: `${t} · ? = ${t * b}`, answer: b, tag: 'delat', visual: '',
+      () => { const t = pick([2, 5, 10, 3, 4]), b = R(2, 10); return T({ prompt: `${t} · ? = ${t * b}`, sub: `Hur många grupper med ${t} behövs för att få ${t * b}?`, answer: b, tag: 'delat', visual: '',
         scene: `Mix gissade ${t * b - t} och kastade sedan tärningen i soptunnan. 🗑️ Hur många ${t}-hopp behövs för att nå ${t * b}?`,
         steps: [{ text: `Räkna ${t}-hopp till ${t * b}.`, visual: V.numberLine({ min: 0, max: t * b, step: t, labels: 'all', hops: Array.from({ length: b }, (_, i) => [i * t, (i + 1) * t, '']) }) }, { text: `Det blev ${b} hopp.` }] }); },
       () => { const n = R(2, 5), e = pick([2, 3, 4, 5]); const ctx = pick([['bilar', 'hjul', 4], ['spindlar', 'ben', 8], ['händer', 'fingrar', 5], ['cyklar', 'hjul', 2]]); return T({ prompt: `Hur många ${ctx[1]} har ${n} ${ctx[0]}?`, answer: n * ctx[2], tag: 'ganger', visual: V.groups(n, ctx[2]),
@@ -178,29 +178,29 @@
       () => { const p = pick([2, 3, 4, 6, 8]); return T({ prompt: `Hur många lika delar är pizzan delad i?`, visual: V.pizza(p, 0), answer: p, tag: 'brak_namn',
         scene: `Mix räknade samma bit två gånger och lovade bort fler bitar än det fanns. Pizzakaos! 🍕 Räkna varje bit en gång, gärna med fingret.`,
         steps: [{ text: `Det är ${p} delar. De heter ${fn[p]}.` }] }); },
-      () => { const n = R(2, 6); return T({ prompt: `Färglägg halva: hur många rutor av ${n * 2} ska färgas?`, visual: V.dots(n * 2, V.C.soft), answer: n, tag: 'brak_antal',
+      () => { const n = R(2, 6); return T({ prompt: `Det finns ${n * 2} prickar. Hälften ska färgas. Hur många?`, sub: `Hälften = två lika stora högar.`, visual: V.dots(n * 2, V.C.soft), answer: n, tag: 'brak_antal',
         scene: `Mix målade nästan alla rutor och fick färg i öronen! 🎨 Halva är lika många färgade som ofärgade.`,
         steps: [{ text: `Dela i två lika högar.`, visual: V.groups(2, n) }, { text: `${n} i varje hög.` }] }); }
     ],
     [
-      () => { const p = pick([2, 3, 4]); return T({ prompt: `Hur stor del är färgad?`, visual: V.pizza(p, 1), choices: ['1/2', '1/3', '1/4'], answer: `1/${p}`, tag: 'brak_namn',
+      () => { const p = pick([2, 3, 4]); return T({ prompt: `Hur stor del av pizzan är färgad?`, sub: `Räkna hur många lika bitar pizzan har.`, visual: V.pizza(p, 1), choices: ['1/2', '1/3', '1/4'], answer: `1/${p}`, tag: 'brak_namn',
         scene: `Mix trodde att alla bitar hette "en bit" och beställde fel tårta till kalaset. 🎂 Räkna alla delar: ${p} delar heter ${fn[p]}, och en är färgad.`,
         steps: [{ text: `Pizzan har ${p} lika delar. 1 är färgad = 1/${p}.` }] }); },
       () => { const d = pick([2, 3, 4]), e = R(2, 5), n = d * e; const nm = { 2: 'Hälften', 3: 'En tredjedel', 4: 'En fjärdedel' }[d]; return T({ prompt: `${nm} av ${n} kulor är hur många?`, visual: V.dots(n), answer: e, tag: 'brak_antal',
         scene: `Mix delade kulorna i ${d} högar men gjorde en hög jättestor. Den högen rullade iväg! 🎱 Alla ${d} högar ska vara lika stora.`,
         steps: [{ text: `Dela ${n} kulor i ${d} lika högar.`, visual: V.groups(d, e) }, { text: `En hög = ${e}.` }] }); },
-      () => { const p = pick([2, 3, 4]); return T({ prompt: `Hur många ${fn[p]} blir en hel?`, visual: V.pizza(p, p), answer: p, tag: 'brak_namn',
+      () => { const p = pick([2, 3, 4]); return T({ prompt: `Hur många ${fn[p]} blir en hel pizza?`, sub: `Räkna bitarna.`, visual: V.pizza(p, p), answer: p, tag: 'brak_namn',
         scene: `Mix trodde att en hel pizza alltid har 8 bitar och väntade på bitar som aldrig kom. 🕰️ Räkna delarna i den här pizzan.`,
         steps: [{ text: `${p} ${fn[p]} fyller hela pizzan.` }] }); }
     ],
     [
-      () => { const [a, b] = shuffle([2, 3, 4, 6, 8]).slice(0, 2); const big = Math.min(a, b); return T({ prompt: `Vilket är mest av samma pizza?`, visual: V.pizza(a, 1) + V.pizza(b, 1), choices: [`1/${a}`, `1/${b}`], answer: `1/${big}`, tag: 'brak_jamfor',
+      () => { const [a, b] = shuffle([2, 3, 4, 6, 8]).slice(0, 2); const big = Math.min(a, b); return T({ prompt: `Vilken bit är störst?`, sub: `Båda pizzorna är lika stora.`, visual: V.pizza(a, 1) + V.pizza(b, 1), choices: [`1/${a}`, `1/${b}`], answer: `1/${big}`, tag: 'brak_jamfor',
         scene: `Mix valde 1/${Math.max(a, b)} "för ${Math.max(a, b)} är mer än ${big}!" och fick en pytteliten bit. Mix magen kurrade hela dagen! 🍕 Ju fler som delar, desto mindre bit.`,
         steps: [{ text: `1/${big} = pizzan delad i ${big}. 1/${Math.max(a, b)} = delad i ${Math.max(a, b)}.`, visual: V.pizza(big, 1) + V.pizza(Math.max(a, b), 1) }, { text: `Färre delar ger större bitar: 1/${big}.` }] }); },
-      () => { const d = pick([3, 4]), e = R(2, 4), n = d * e, k = R(2, d - 1); return T({ prompt: `${k}/${d} av ${n} är hur många?`, visual: V.dots(n), answer: k * e, tag: 'brak_antal',
+      () => { const d = pick([3, 4]), e = R(2, 4), n = d * e, k = R(2, d - 1); return T({ prompt: `${k}/${d} av ${n} prickar är hur många?`, sub: `Dela i ${d} lika högar och ta ${k} av dem.`, visual: V.dots(n), answer: k * e, tag: 'brak_antal',
         scene: `Mix tog bara en hög fast det stod ${k}/${d}. Mix kompisar fick vänta! ⏳ Dela i ${d} högar och ta ${k} av dem.`,
         steps: [{ text: `${d} högar med ${e}.`, visual: V.groups(d, e) }, { text: `${k} högar = ${k} · ${e} = ${k * e}.` }] }); },
-      () => { const p = pick([2, 4, 3]); const k = R(1, p - 1); return T({ prompt: `Hur många ${fn[p]} fattas för att det ska bli en hel?`, visual: V.pizza(p, k), answer: p - k, tag: 'brak_namn',
+      () => { const p = pick([2, 4, 3]); const k = R(1, p - 1); return T({ prompt: `Hur många ${fn[p]} fattas för att pizzan ska bli hel?`, sub: `Räkna de vita bitarna.`, visual: V.pizza(p, k), answer: p - k, tag: 'brak_namn',
         scene: `Mix trodde att pizzan var hel och bjöd in alla. Men det fattades bitar! 😮 Räkna de vita bitarna.`,
         steps: [{ text: `${k} av ${p} är färgade, ${p - k} fattas.` }] }); }
     ]
@@ -209,18 +209,18 @@
   // ---------- 5. Likheter och mönster ----------
   const a5 = [
     [
-      () => { const a = R(1, 6), b = R(1, 6), c = R(1, 6), d0 = a + b - c; const eq = Math.random() < .5 && d0 > 0; const d = eq ? d0 : Math.max(1, d0 + pick([1, 2, -1])); const isEq = c + d === a + b; return T({ prompt: `Väger det lika?`, visual: V.balance(`${a} + ${b}`, `${c} + ${d}`, isEq ? 0 : (a + b > c + d ? -1 : 1)), choices: ['Ja', 'Nej'], answer: isEq ? 'Ja' : 'Nej', tag: 'likhet',
+      () => { const a = R(1, 6), b = R(1, 6), c = R(1, 6), d0 = a + b - c; const eq = Math.random() < .5 && d0 > 0; const d = eq ? d0 : Math.max(1, d0 + pick([1, 2, -1])); const isEq = c + d === a + b; return T({ prompt: `Väger båda sidorna lika mycket?`, sub: `Räkna ut varje sida.`, visual: V.balance(`${a} + ${b}`, `${c} + ${d}`, isEq ? 0 : (a + b > c + d ? -1 : 1)), choices: ['Ja', 'Nej'], answer: isEq ? 'Ja' : 'Nej', tag: 'likhet',
         scene: `Mix satte sig på gungbrädan utan att räkna och flög upp i ett träd! 🌳 Räkna båda sidorna: ${a + b} och ${c + d}.`,
         steps: [{ text: `Vänster: ${a} + ${b} = ${a + b}. Höger: ${c} + ${d} = ${c + d}.` }, { text: isEq ? 'Lika mycket, så våg är rak.' : 'Inte lika mycket.' }] }); },
-      () => { const n = R(4, 10), a = R(1, n - 1); return T({ prompt: `${n} = ${a} + ?`, visual: V.balance(`${n}`, `${a} + ?`), answer: n - a, tag: 'likhet',
+      () => { const n = R(4, 10), a = R(1, n - 1); return T({ prompt: `${n} = ${a} + ?`, sub: `= betyder att båda sidorna är lika mycket. Vad ska stå i rutan?`, visual: V.balance(`${n}`, `${a} + ?`), answer: n - a, tag: 'likhet',
         scene: `Mix trodde att svaret alltid står sist och skrev ${n + a}. Vågen tippade och Mix landade i blåbärssylten! 🫐 Likhetstecknet betyder "väger lika mycket".`,
         steps: [{ text: `Vänster väger ${n}. Höger har ${a}, hur mycket mer behövs?`, visual: V.tenFrames(a, n - a) }, { text: `${n - a}.` }] }); }
     ],
     [
-      () => { const a = R(3, 9), s = R(a + 2, a + 9); return T({ prompt: `${a} + ? = ${s}`, visual: V.balance(`${a} + ?`, `${s}`), answer: s - a, tag: 'likhet',
+      () => { const a = R(3, 9), s = R(a + 2, a + 9); return T({ prompt: `${a} + ? = ${s}`, sub: `Hur många fattas från ${a} till ${s}?`, visual: V.balance(`${a} + ?`, `${s}`), answer: s - a, tag: 'likhet',
         scene: `Mix lade ihop ${a} och ${s} och fick ${a + s}. Vågen tippade så kraftigt att Mix flög till månen! 🌙 Hur mycket fattas från ${a} till ${s}?`,
         steps: [{ text: `Hoppa från ${a} till ${s}.`, visual: V.numberLine({ min: a - 1, max: s + 1, labels: [a, s], hops: [[a, s, '?']] }) }, { text: `Avståndet är ${s - a}.` }] }); },
-      () => { const a = R(3, 10), b = R(2, 8), c = R(1, a + b - 1); return T({ prompt: `${a} + ${b} = ? + ${c}`, visual: V.balance(`${a} + ${b}`, `? + ${c}`), answer: a + b - c, tag: 'likhet',
+      () => { const a = R(3, 10), b = R(2, 8), c = R(1, a + b - 1); return T({ prompt: `${a} + ${b} = ? + ${c}`, sub: `Båda sidorna ska bli lika mycket. Räkna vänster sida först.`, visual: V.balance(`${a} + ${b}`, `? + ${c}`), answer: a + b - c, tag: 'likhet',
         scene: `Mix skrev ${a + b} i rutan och stod på gungbrädan. ${a + b} + ${c} på ena sidan och bara ${a + b} på andra. Mix flög upp i luften! 🎈 Båda sidor ska vara ${a + b}.`,
         steps: [{ text: `Vänster: ${a} + ${b} = ${a + b}.` }, { text: `Höger ska också bli ${a + b}: ? + ${c} = ${a + b}, så ? = ${a + b - c}.` }] }); },
       () => { const s = pick([2, 5, 10, 3]), st = R(0, 20); const seq = [0, 1, 2, 3].map(i => st + i * s); return T({ prompt: `Vilket tal kommer sedan? ${seq.join(', ')}, ?`, answer: st + 4 * s, tag: 'monster',
@@ -228,10 +228,10 @@
         steps: [{ text: `Varje gång ökar det med ${s}.` }, { text: `${seq[3]} + ${s} = ${st + 4 * s}.` }] }); }
     ],
     [
-      () => { const s = pick([3, 4, 5, 6, 10]), st = R(1, 10), down = Math.random() < .3; const seq = [0, 1, 2, 3].map(i => down ? st + 40 - i * s : st + i * s); const right = (down ? '−' : '+') + s; return T({ prompt: `Vad är regeln? ${seq.join(', ')} ...`, choices: uniqChoices(right, ['+' + (s + 1), '−' + s, '+' + s, '+' + (s - 1)]), answer: right, tag: 'monster',
+      () => { const s = pick([3, 4, 5, 6, 10]), st = R(1, 10), down = Math.random() < .3; const seq = [0, 1, 2, 3].map(i => down ? st + 40 - i * s : st + i * s); const right = (down ? '−' : '+') + s; return T({ prompt: `Hur ändras talen varje gång? ${seq.join(', ')} …`, sub: `+ betyder att talen växer, − att de minskar.`, choices: uniqChoices(right, ['+' + (s + 1), '−' + s, '+' + s, '+' + (s - 1)]), answer: right, tag: 'monster',
         scene: `Mix gissade en regel utan att titta och byggde en trappa där stegen var olika höga. Mix ramlade! 🪜 Räkna skillnaden mellan två tal i rad.`,
         steps: [{ text: `${seq[1]} − ${seq[0]} = ${seq[1] - seq[0]}.` }, { text: `Regeln är ${right}.` }] }); },
-      () => { const a = R(10, 30), b = R(5, 15), c = R(2, b - 1); return T({ prompt: `${a} + ${b} − ${c} = ${a} + ?`, answer: b - c, tag: 'likhet', visual: V.balance(`${a}+${b}−${c}`, `${a} + ?`),
+      () => { const a = R(10, 30), b = R(5, 15), c = R(2, b - 1); return T({ prompt: `${a} + ${b} − ${c} = ${a} + ?`, sub: `Titta: ${a} finns på båda sidorna.`, answer: b - c, tag: 'likhet', visual: V.balance(`${a}+${b}−${c}`, `${a} + ?`),
         scene: `Mix räknade ut ${a + b - c} och skrev det i rutan. Men ${a} står redan på högra sidan! Vågen gungade som en båt i storm. ⛵ Titta: ${a} finns på båda sidor.`,
         steps: [{ text: `Båda sidor har ${a}. Kvar på vänster: ${b} − ${c} = ${b - c}.` }] }); },
       () => { const moves = [[R(1, 3), 'höger'], [R(1, 3), 'upp']]; const x = moves[0][0], y = moves[1][0]; const others = [[y, x], [x + 1, y], [x, y + 1], [x + 1, y + 1]].filter(p => p[0] <= 4 && p[1] <= 4 && !(p[0] === x && p[1] === y)).filter((p, i, arr) => arr.findIndex(q => q[0] === p[0] && q[1] === p[1]) === i); const spots = shuffle([[x, y], ...others.slice(0, 2)]); const labels = ['A', 'B', 'C']; const marks = spots.map((p, i) => [p[0], p[1], labels[i]]); const right = labels[spots.findIndex(p => p[0] === x && p[1] === y)]; return T({ prompt: `Roboten går ${x} steg höger och sedan ${y} steg upp. Var hamnar den?`, visual: V.robotGrid(0, 0, marks), choices: labels.slice(0, spots.length), answer: right, tag: 'instruktion',
@@ -258,7 +258,7 @@
       () => { const h = R(1, 12), m = pick([0, 30]); const right = timeName(h, m); const wrongs = [timeName(h, m === 0 ? 30 : 0), timeName(h % 12 + 1, m), timeName((h + 10) % 12 + 1, m)]; return T({ prompt: `Vad är klockan?`, visual: V.clock(h, m), choices: uniqChoices(right, wrongs), answer: right, tag: 'klocka',
         scene: `Mix skulle till kalaset ${right} men kom en timme för sent. All tårta var slut! 🎂 Den korta visaren visar timmen. Står den mitt emellan två tal är det halv.`,
         steps: [{ text: m === 0 ? `Långa visaren pekar på 12: hel timme. Korta pekar på ${h}.` : `Långa visaren pekar på 6: halv. Korta står mellan ${h} och ${h % 12 + 1}: halvvägs till ${h % 12 + 1}.`, visual: V.clock(h, m) }, { text: `Klockan är ${right}.` }] }); },
-      () => { const L = R(3, 11); return T({ prompt: `Hur lång är pennan? (cm)`, visual: V.ruler(0, L), answer: L, tag: 'matta',
+      () => { const L = R(3, 11); return T({ prompt: `Hur många cm lång är pennan?`, visual: V.ruler(0, L), answer: L, tag: 'matta',
         scene: `Mix började räkna på 1 och fick ${L + 1}. "Wow, min penna växte!" 📏 Pennan börjar vid 0, så läs av där den slutar.`,
         steps: [{ text: `Pennan börjar vid 0 och slutar vid ${L}.` }] }); },
       () => { const d = ['måndag', 'tisdag', 'onsdag', 'torsdag', 'fredag', 'lördag', 'söndag']; const i = R(0, 6); return T({ prompt: `Vilken dag kommer efter ${d[i]}?`, choices: shuffle([d[(i + 1) % 7], d[(i + 6) % 7], d[(i + 2) % 7]]), answer: d[(i + 1) % 7], tag: 'form',
@@ -278,7 +278,7 @@
       () => { const q = pick([['dl', 'en liter', 10, 'enheter'], ['cm', 'en meter', 100, 'enheter'], ['minuter', 'en timme', 60, 'klocka'], ['g', 'ett kilo', 1000, 'enheter']]); return T({ prompt: `Hur många ${q[0]} är ${q[1]}?`, answer: q[2], tag: q[3],
         scene: `Mix skulle baka och hällde i ${q[0] === 'dl' ? '1 dl' : 'lite'} för lite. Kakan blev platt som en pannkaka! 🥞`,
         steps: [{ text: `${q[1][0].toUpperCase() + q[1].slice(1)} = ${q[2]} ${q[0]}.` }] }); },
-      () => { const a = R(1, 4), L = R(3, 7); return T({ prompt: `Hur lång är pennan? (cm)`, visual: V.ruler(a, a + L), answer: L, tag: 'matta',
+      () => { const a = R(1, 4), L = R(3, 7); return T({ prompt: `Hur många cm lång är pennan?`, sub: `Pennan börjar inte vid 0. Räkna centimetrarna.`, visual: V.ruler(a, a + L), answer: L, tag: 'matta',
         scene: `Mix läste bara av där pennan slutade och fick ${a + L}. Men pennan börjar inte vid 0! 🤔 Räkna centimetrarna mellan start och slut.`,
         steps: [{ text: `Pennan går från ${a} till ${a + L}.` }, { text: `${a + L} − ${a} = ${L} cm.` }] }); }
     ]
@@ -288,18 +288,18 @@
   const animals = [['hund', '🐶'], ['katt', '🐱'], ['häst', '🐴'], ['kanin', '🐰']];
   const a7 = [
     [
-      () => { const n = R(3, 14); return T({ prompt: `Hur många streck är det?`, visual: V.tally(n), answer: n, tag: 'diagram',
+      () => { const n = R(3, 14); return T({ prompt: `Hur många streck är det?`, sub: `En bunt med ett snedstreck är 5.`, visual: V.tally(n), answer: n, tag: 'diagram',
         scene: `Mix räknade varje streck ett och ett och tappade bort sig vid åtta. Mix fick börja om tre gånger! 😵 En bunt med ett snedstreck är 5.`,
         steps: [{ text: `Varje bunt är 5. Räkna 5, 10 ... och sedan de lösa.` }, { text: `Det blir ${n}.` }] }); },
-      () => { const n = R(3, 9), m = R(2, 8); return T({ prompt: `Det finns ${n} röda och ${m} blå knappar. Hur många knappar totalt?`, visual: V.dots(n, V.C.fill) + V.dots(m, V.C.fill2), answer: n + m, tag: 'diagram',
+      () => { const n = R(3, 9), m = R(2, 8); return T({ prompt: `Det finns ${n} orange och ${m} blå knappar. Hur många knappar är det tillsammans?`, visual: V.dots(n, V.C.fill) + V.dots(m, V.C.fill2), answer: n + m, tag: 'diagram',
         scene: `Mix räknade bara de röda och lät de blå rulla under soffan! 🛋️ Totalt betyder alla tillsammans.`,
         steps: [{ text: `${n} + ${m} = ${n + m}.` }] }); }
     ],
     [
-      () => { const [A, B] = shuffle(animals).slice(0, 2); const a = R(2, 8), b = R(2, 8); return T({ prompt: `Hur många valde ${A[0]}?`, visual: V.bars([[A[0], a, A[1]], [B[0], b, B[1]]], 9), answer: a, tag: 'diagram',
+      () => { const [A, B] = shuffle(animals).slice(0, 2); const a = R(2, 8), b = R(2, 8); return T({ prompt: `Barnen fick välja favoritdjur. Hur många valde ${A[0]}?`, visual: V.bars([[A[0], a, A[1]], [B[0], b, B[1]]], 9), answer: a, tag: 'diagram',
         scene: `Mix läste av fel stapel och köpte ${b} hundkex till ${b} katter. Katterna var inte glada! 😾 Följ stapelns topp rakt till vänster.`,
         steps: [{ text: `Stapeln för ${A[0]} slutar vid ${a}.` }] }); },
-      () => { const [A, B] = shuffle(animals).slice(0, 2); let a = R(3, 9), b = R(1, 8); if (a <= b) [a, b] = [b + 1, a]; return T({ prompt: `Hur många fler valde ${A[0]} än ${B[0]}?`, visual: V.bars([[A[0], a, A[1]], [B[0], b, B[1]]], 10), answer: a - b, tag: 'diagram',
+      () => { const [A, B] = shuffle(animals).slice(0, 2); let a = R(3, 9), b = R(1, 8); if (a <= b) [a, b] = [b + 1, a]; return T({ prompt: `Hur många fler valde ${A[0]} än ${B[0]}?`, sub: `Jämför staplarna: hur mycket högre är den ena?`, visual: V.bars([[A[0], a, A[1]], [B[0], b, B[1]]], 10), answer: a - b, tag: 'diagram',
         scene: `Mix lade ihop ${A[0]}arna och ${B[0]}arna och fick ett jättedjur som skrämde alla! 👹 "Fler" betyder skillnaden: biten som sticker upp.`,
         steps: [{ text: `${A[0]}: ${a}, ${B[0]}: ${b}.` }, { text: `${a} − ${b} = ${a - b} fler.` }] }); }
     ],
@@ -307,7 +307,7 @@
       () => { const q = pick([['Kan man slå en 7:a med en vanlig tärning?', 'omöjligt'], ['Blir det en siffra mellan 1 och 6 när man slår en tärning?', 'säkert'], ['Får man en sexa när man slår en tärning?', 'möjligt'], ['Kommer solen upp i morgon?', 'säkert'], ['Får man krona när man singlar slant?', 'möjligt'], ['Kan en katt bli en elefant?', 'omöjligt']]); return T({ prompt: q[0], choices: ['säkert', 'möjligt', 'omöjligt'], answer: q[1], tag: 'chans',
         scene: `Mix trodde fel och väntade hela natten vid tärningen. Mix somnade med näsan på bordet! 😴 Fråga dig: händer det alltid, ibland eller aldrig?`,
         steps: [{ text: `Alltid = säkert. Ibland = möjligt. Aldrig = omöjligt. Svaret är ${q[1]}.` }] }); },
-      () => { const d = shuffle(animals).slice(0, 3).map(x => [x[0], R(1, 7), x[1]]); const tot = d.reduce((s, x) => s + x[1], 0); return T({ prompt: `Hur många svarade totalt?`, visual: V.bars(d, 8), answer: tot, tag: 'diagram',
+      () => { const d = shuffle(animals).slice(0, 3).map(x => [x[0], R(1, 7), x[1]]); const tot = d.reduce((s, x) => s + x[1], 0); return T({ prompt: `Barnen valde favoritdjur. Hur många barn svarade sammanlagt?`, sub: `Lägg ihop alla staplar.`, visual: V.bars(d, 8), answer: tot, tag: 'diagram',
         scene: `Mix räknade bara den högsta stapeln och bjöd in för få till kalaset. Gästerna fick stå i kö! 🎉 Totalt = alla staplar ihop.`,
         steps: [{ text: d.map(x => x[1]).join(' + ') + ` = ${tot}.` }] }); },
       () => { const fav = pick(animals); return T({ prompt: `Klassen ska ta reda på vilket djur som är mest omtyckt. Vad gör man först?`, choices: shuffle(['Frågar alla och streckar', 'Ritar staplar direkt', 'Gissar']), answer: 'Frågar alla och streckar', tag: 'diagram',
