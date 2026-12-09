@@ -23,7 +23,7 @@
     lockState(id) {
       if (H.isOpen(id)) return { open: true };
       const next = ORDER.find(r => !H.isOpen(r));
-      if (id !== next) return { why: 'Lås upp rummet bredvid först.' };
+      if (id !== next) return { why: 'Ett annat rum ska låsas upp först.', first: next };
       const m = medals();
       if (m < NEED[id]) return { why: `Dörren öppnas med en nyckel. För att hitta nyckeln behöver du ${NEED[id]} ${NEED[id] === 1 ? 'medalj' : 'medaljer'} från prov. Du har ${m}.` };
       return { ready: true };

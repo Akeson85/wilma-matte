@@ -1,0 +1,497 @@
+// Pandahuset: planlösning som en svensk villa, möbler, trädgård, saker att leka med och sifferkort att hitta.
+import { Group, MeshLambertMaterial, BoxGeometry, CylinderGeometry, ConeGeometry, TorusGeometry, SphereGeometry, PlaneGeometry, Color } from 'three';
+import { M, TM, B, C, S, mesh, place, floor, solid, solids, fades, setBucket, staging, sprite, rnd } from './kit.js';
+
+export const WALL_H = 2.6, DOOR_H = 2.05, T = 0.2;
+export const START = { x: 16, z: 9.5 };
+const WALL = 0xf7f1e8, CAP = 0x8c7a66, FRAME = 0xffffff, WOOD = 0xb07d4f, DARKWOOD = 0x6d4c41, GLASS = 0xbfe3f2;
+
+// Rummen (id = matteområde). x1..x2, z1..z2. Mattan (mat) startar övningen.
+export const ROOMS = [
+  { id: 1, name: 'Barnrummet', x1: 0, x2: 11, z1: 4, z2: 12, mat: [5.6, 8.2] },
+  { id: 2, name: 'Vardagsrummet', x1: 21, x2: 32, z1: 4, z2: 12, mat: [25.4, 8.6] },
+  { id: 3, name: 'Köket', x1: 21, x2: 32, z1: -4, z2: 4, mat: [24.2, 1.2] },
+  { id: 4, name: 'Matsalen', x1: 11, x2: 21, z1: -12, z2: -4, mat: [16, -6.2] },
+  { id: 5, name: 'Badrummet', x1: 0, x2: 11, z1: -4, z2: 4, mat: [6.2, 0.2] },
+  { id: 6, name: 'Verkstaden', x1: 0, x2: 11, z1: -12, z2: -4, mat: [6.4, -7.6] },
+  { id: 7, name: 'Spelrummet', x1: 21, x2: 32, z1: -12, z2: -4, mat: [25.8, -7.4] }
+];
+// Dörrar: rum som dörren leder in till, läge, och från vilket håll man kommer (ax, az)
+export const DOORS = [
+  { room: 1, x: 11, z: 8, along: 'z', w: 1.8, ax: 1, az: 0 },
+  { room: 2, x: 21, z: 8, along: 'z', w: 3.6, ax: -1, az: 0, open: true },
+  { room: 3, x: 26.5, z: 4, along: 'x', w: 5, ax: 0, az: 1, open: true },
+  { room: 3, x: 21, z: 0, along: 'z', w: 1.8, ax: -1, az: 0, nolabel: true },
+  { room: 4, x: 16, z: -4, along: 'x', w: 1.8, ax: 0, az: 1, lock: true },
+  { room: 5, x: 11, z: 0, along: 'z', w: 1.8, ax: 1, az: 0, lock: true },
+  { room: 6, x: 11, z: -8, along: 'z', w: 1.8, ax: 1, az: 0, lock: true },
+  { room: 7, x: 30, z: -4, along: 'x', w: 1.8, ax: 0, az: 1, lock: true },
+  { room: 0, x: 16, z: 4, along: 'x', w: 3.6, ax: 0, az: 1, open: true } // entré -> hall
+];
+
+export const interactives = []; // { x, z, r, kind, obj, cool, t, ... }
+export const cards = [];        // sifferkort { n, x, z, sprite }
+export const roomBits = {};     // id -> { icon, cups: [] , lockGroup, lockSolid }
+export let root;
+
+// ---------- Väggar ----------
+// En vägg längs x (z fast) kan bli genomskinlig när den står mellan kameran och pandan.
+function wall(x1, z1, x2, z2, { gaps = [], wins = [], outer = false, frontDoor = null } = {}) {
+  const alongX = z1 === z2;
+  const len = alongX ? x2 - x1 : z2 - z1;
+  const key = alongX ? `w:${z1}:${x1}` : 'static';
+  if (alongX) fades[key] = { x1, x2, z: z1, mats: [], op: 1 };
+  setBucket(key);
+  const at = (u, y, w, h, d, c) => alongX ? B(staging, w, h, d, c, x1 + u, y, z1) : B(staging, d, h, w, c, x1, y, z1 + u);
+  const pts = [0, ...gaps.flatMap(([c, w]) => [c - w / 2, c + w / 2]), len];
+  for (let i = 0; i < pts.length; i += 2) {
+    const a = pts[i], b = pts[i + 1];
+    if (b - a < 0.01) continue;
+    at((a + b) / 2, 0, b - a, WALL_H, T, WALL);
+    at((a + b) / 2, WALL_H, b - a + 0.02, 0.05, T + 0.04, CAP);
+    if (alongX) solid(x1 + a, x1 + b, z1 - T / 2, z1 + T / 2); else solid(x1 - T / 2, x1 + T / 2, z1 + a, z1 + b);
+  }
+  gaps.forEach(([c, w]) => {
+    at(c, DOOR_H, w, WALL_H - DOOR_H, T, WALL);
+    at(c, WALL_H, w + 0.02, 0.05, T + 0.04, CAP);
+    at(c - w / 2 + 0.04, 0, 0.08, DOOR_H, T + 0.06, FRAME); at(c + w / 2 - 0.04, 0, 0.08, DOOR_H, T + 0.06, FRAME);
+    at(c, DOOR_H - 0.08, w, 0.08, T + 0.06, FRAME);
+  });
+  wins.forEach(([c, w]) => {
+    at(c, 0.95, w, 1.0, T + 0.04, GLASS);
+    at(c, 0.9, w + 0.12, 0.08, T + 0.14, FRAME); at(c, 1.95, w + 0.12, 0.08, T + 0.1, FRAME);
+    at(c - w / 2, 0.95, 0.07, 1.0, T + 0.1, FRAME); at(c + w / 2, 0.95, 0.07, 1.0, T + 0.1, FRAME); at(c, 0.95, 0.05, 1.0, T + 0.08, FRAME);
+    if (outer) { // blomlåda på utsidan... nej, fönsterbräda inne
+      const side = alongX ? (z1 > 0 ? -1 : 1) : (x1 > 0 ? -1 : 1);
+      if (alongX) B(staging, w + 0.2, 0.05, 0.18, FRAME, x1 + c, 0.88, z1 + side * 0.15); else B(staging, 0.18, 0.05, w + 0.2, FRAME, x1 + side * 0.15, 0.88, z1 + c);
+    }
+  });
+  if (frontDoor !== null) { // ytterdörr (dekor, på insidan)
+    at(frontDoor, 0, 1.25, 2.1, T + 0.08, 0x7a4a2b);
+    at(frontDoor, 0, 1.4, 2.2, T + 0.04, FRAME);
+    if (alongX) { S(staging, 0.06, 0xffc300, x1 + frontDoor + 0.45, 1.05, z1 - 0.17); B(staging, 0.5, 0.35, 0.03, GLASS, x1 + frontDoor, 1.5, z1 - 0.15); }
+  }
+  setBucket('static');
+}
+
+// Höga möbler vid en vägg som kan bli genomskinlig följer med väggen
+function inWallBucket(key, fn) { setBucket(key); fn(); setBucket('static'); }
+
+// ---------- Små möbler ----------
+const PAL = [0xe76f51, 0xf4a261, 0xe9c46a, 0x2a9d8f, 0x264653, 0x8ecae6, 0xffafcc, 0x95d5b2];
+function rug(x, z, w, d, tex, ry = 0) { const m = floor(-w / 2, w / 2, -d / 2, d / 2, TM(tex), Math.max(w, d), 0.012); m.position.set(x, 0.012, z); m.rotation.z = ry; }
+function roundRug(x, z, r, c) { const m = mesh(new CylinderGeometry(r, r, 0.02, 32), c, x, 0.012, z, staging, { cast: false }); return m; }
+function plant(x, z, big = false) {
+  place(x, z, 0, 0.6, 0.6, g => {
+    C(g, 0.26, 0.2, 0.45, 0xc8745a, 0, 0, 0, 12);
+    C(g, 0.25, 0.25, 0.04, 0x5b4636, 0, 0.42, 0, 12);
+    const h = big ? 1.6 : 1.0;
+    for (let i = 0; i < (big ? 7 : 5); i++) { const a = i * 2.4, r = 0.18 + rnd() * 0.1; S(g, big ? 0.32 : 0.24, i % 2 ? 0x40916c : 0x52b788, Math.cos(a) * r, 0.6 + (i / 6) * h, Math.sin(a) * r, 1, 1.3, 1, 8); }
+  });
+}
+function bamboo(x, z) {
+  place(x, z, 0, 0.6, 0.6, g => {
+    C(g, 0.3, 0.24, 0.5, 0xf6efe4, 0, 0, 0, 14);
+    for (let i = 0; i < 4; i++) {
+      const dx = (i % 2 ? 0.1 : -0.1), dz = (i < 2 ? 0.08 : -0.08), h = 1.6 + i * 0.25;
+      C(g, 0.04, 0.045, h, 0x74c69d, dx, 0.45, dz, 6);
+      for (let k = 1; k < 4; k++) { C(g, 0.05, 0.05, 0.03, 0x40916c, dx, 0.45 + k * h / 4, dz, 6); }
+      S(g, 0.12, 0x52b788, dx + 0.12, 0.45 + h, dz, 2, 0.3, 0.7, 6);
+    }
+  });
+}
+function sofa(x, z, ry, color, w = 2.4) {
+  const dark = new Color(color).multiplyScalar(0.85).getHex();
+  return place(x, z, ry, w, 0.95, g => {
+    B(g, w, 0.42, 0.95, dark, 0, 0.08, 0); B(g, w, 0.55, 0.25, dark, 0, 0.45, -0.35);
+    B(g, 0.22, 0.32, 0.95, dark, -w / 2 + 0.11, 0.45, 0); B(g, 0.22, 0.32, 0.95, dark, w / 2 - 0.11, 0.45, 0);
+    const cw = (w - 0.44) / 2; for (let i = 0; i < 2; i++) B(g, cw - 0.04, 0.14, 0.65, color, (i ? 1 : -1) * cw / 2, 0.5, 0.1);
+    B(g, 0.45, 0.4, 0.14, 0xffd166, -w / 2 + 0.6, 0.62, -0.18); B(g, 0.45, 0.4, 0.14, 0xffafcc, w / 2 - 0.6, 0.62, -0.18);
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => C(g, 0.04, 0.03, 0.08, DARKWOOD, a * (w / 2 - 0.12), 0, b * 0.36, 6));
+  });
+}
+function armchair(x, z, ry, color) {
+  return place(x, z, ry, 1, 0.95, g => {
+    B(g, 1, 0.42, 0.9, color, 0, 0.1, 0); B(g, 1, 0.6, 0.22, color, 0, 0.45, -0.34);
+    B(g, 0.18, 0.3, 0.9, color, -0.41, 0.45, 0); B(g, 0.18, 0.3, 0.9, color, 0.41, 0.45, 0);
+    B(g, 0.62, 0.12, 0.6, 0xf6efe4, 0, 0.52, 0.06);
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => C(g, 0.035, 0.03, 0.1, DARKWOOD, a * 0.4, 0, b * 0.35, 6));
+  });
+}
+function table(x, z, ry, w, d, h = 0.75, top = WOOD) {
+  return place(x, z, ry, w, d, g => {
+    B(g, w, 0.06, d, top, 0, h - 0.06, 0);
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => B(g, 0.07, h - 0.06, 0.07, top, a * (w / 2 - 0.08), 0, b * (d / 2 - 0.08)));
+  });
+}
+function chair(x, z, ry, c = WOOD) {
+  return place(x, z, ry, 0.5, 0.5, g => {
+    B(g, 0.46, 0.05, 0.46, c, 0, 0.44, 0);
+    [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => B(g, 0.05, 0.44, 0.05, c, a * 0.19, 0, b * 0.19));
+    B(g, 0.46, 0.5, 0.05, c, 0, 0.49, -0.2);
+  });
+}
+function bookshelf(x, z, ry, w = 1.2, h = 1.9) {
+  return place(x, z, ry, w, 0.4, g => {
+    B(g, w, h, 0.36, 0xf6efe4, 0, 0, 0);
+    const rows = Math.floor(h / 0.45);
+    for (let r = 0; r < rows; r++) {
+      const y = 0.08 + r * 0.45; let u = -w / 2 + 0.08;
+      B(g, w - 0.08, 0.03, 0.32, 0xe6dccb, 0, y - 0.03, 0.02);
+      while (u < w / 2 - 0.15) { const bw = 0.06 + rnd() * 0.07, bh = 0.25 + rnd() * 0.1; B(g, bw, bh, 0.24, PAL[(rnd() * PAL.length) | 0], u + bw / 2, y, 0.04); u += bw + 0.01; if (rnd() < 0.15) u += 0.12; }
+    }
+  });
+}
+function floorLamp(x, z, shade = true, warm = 0xfff3c4) {
+  place(x, z, 0, 0.4, 0.4, g => {
+    C(g, 0.18, 0.2, 0.04, 0x333333, 0, 0, 0, 12); C(g, 0.02, 0.02, 1.5, 0x333333, 0, 0.04, 0, 6);
+    if (shade) C(g, 0.16, 0.26, 0.32, M(warm, { emissive: 0x5a4a20 }), 0, 1.45, 0, 16);
+  });
+}
+function picture(x, y, z, ry, i, w = 0.8, h = 0.6) {
+  place(x, z, ry, 0, 0, g => {
+    B(g, w + 0.08, h + 0.08, 0.04, 0x3d2b1f, 0, y - 0.04, 0);
+    const p = mesh(new PlaneGeometry(w, h), TM('tavla', i), 0, y + h / 2, 0.025, g, { cast: false });
+  });
+}
+function bed(x, z, ry, duvet) {
+  return place(x, z, ry, 1.25, 2.15, g => {
+    B(g, 1.25, 0.3, 2.1, 0xf6efe4, 0, 0.05, 0);
+    B(g, 1.25, 0.9, 0.08, 0xf6efe4, 0, 0, -1.05);
+    B(g, 1.15, 0.18, 1.95, 0xffffff, 0, 0.35, 0.02);
+    B(g, 1.18, 0.12, 1.3, duvet, 0, 0.5, 0.35);
+    B(g, 0.6, 0.13, 0.35, 0xffffff, 0, 0.52, -0.72);
+    S(g, 0.16, 0x222222, 0.35, 0.72, -0.55, 1, 1, 1, 10); S(g, 0.12, 0xffffff, 0.35, 0.72, -0.4, 1, 1, 1, 8); // gosedjur
+  });
+}
+function kitchenRun(x1, x2, z, side) { // bänk längs vägg; side = riktning ut från väggen (+1/-1)
+  const w = x2 - x1, cx = (x1 + x2) / 2, d = 0.65;
+  place(cx, z + side * d / 2, side > 0 ? 0 : Math.PI, w, d, g => {
+    B(g, w, 0.86, d - 0.04, 0xfdfcfa, 0, 0, -0.02);
+    B(g, w, 0.05, d, 0x3d405b, 0, 0.86, 0);
+    for (let u = -w / 2 + 0.3; u < w / 2; u += 0.6) { B(g, 0.56, 0.7, 0.02, 0xf2efe9, u, 0.1, d / 2 - 0.02); B(g, 0.2, 0.025, 0.03, 0xaaaaaa, u, 0.72, d / 2); }
+  });
+  inWallBucket(`w:${z}:21`, () => place(cx, z + side * d / 2, side > 0 ? 0 : Math.PI, 0, 0, g => { // överskåp
+    B(g, w, 0.65, 0.33, 0xfdfcfa, 0, 1.55, -d / 2 + 0.16);
+    for (let u = -w / 2 + 0.3; u < w / 2; u += 0.6) B(g, 0.56, 0.6, 0.02, 0xf2efe9, u, 1.57, -d / 2 + 0.34);
+  }));
+}
+function cupShelf(id, x, z, ry) {
+  const cups = [];
+  place(x, z, ry, 1.7, 0.45, g => {
+    B(g, 1.7, 0.55, 0.42, 0xfdfcfa, 0, 0, 0);
+    B(g, 1.74, 0.04, 0.46, WOOD, 0, 0.55, 0);
+  });
+  for (let l = 0; l < 3; l++) {
+    const c = new Group();
+    const lx = (l - 1) * 0.52, cs = Math.cos(ry), sn = Math.sin(ry);
+    c.position.set(x + lx * cs, 0.59, z - lx * sn);
+    const mt = M(0xbbbbbb);
+    const parts = [
+      new BoxGeometry(0.22, 0.06, 0.22), new CylinderGeometry(0.035, 0.035, 0.14, 8), new CylinderGeometry(0.17, 0.08, 0.24, 16)
+    ];
+    [[0, 0.03], [1, 0.13], [2, 0.32]].forEach(([i, y]) => { const m = mesh(parts[i], mt, 0, y, 0, c); });
+    [-1, 1].forEach(s => { const h = mesh(new TorusGeometry(0.06, 0.015, 6, 12, Math.PI), mt, s * 0.17, 0.32, 0, c); h.rotation.z = s * -Math.PI / 2; });
+    root.add(c); cups.push(c);
+  }
+  return cups;
+}
+
+// ---------- Rummen ----------
+function barnrummet() {
+  floor(0, 11, 4, 12, TM('ljusParkett'), 2.2);
+  roundRug(5.6, 8.2, 1.9, 0xffc8dd);
+  bed(1.6, 5.4, 0, 0xffafcc);
+  place(0.6, 10, Math.PI / 2, 1.3, 0.65, g => { B(g, 1.3, 0.06, 0.65, 0xf6efe4, 0, 0.68, 0); B(g, 0.06, 0.68, 0.6, 0xf6efe4, -0.6, 0, 0); B(g, 0.06, 0.68, 0.6, 0xf6efe4, 0.6, 0, 0); B(g, 0.35, 0.25, 0.25, 0x8ecae6, 0.3, 0.74, -0.1); });
+  chair(1.35, 10, -Math.PI / 2, 0xffafcc);
+  // Tiotalsstavar och ental (räknematerial)
+  for (let r = 0; r < 4; r++) for (let k = 0; k < 10; k++) B(staging, 0.16, 0.16, 0.16, 0xff8a5b, 7.6 + r * 0.22, k * 0.165, 4.35);
+  solid(7.4, 8.6, 4.1, 4.6);
+  for (let k = 0; k < 6; k++) B(staging, 0.16, 0.16, 0.16, 0xffc09f, 8.8 + (k % 3) * 0.2, Math.floor(k / 3) * 0.165, 4.35);
+  // Kulram
+  place(10.2, 11.2, -Math.PI * 0.75, 0.9, 0.4, g => {
+    B(g, 0.06, 0.9, 0.06, WOOD, -0.42, 0, 0); B(g, 0.06, 0.9, 0.06, WOOD, 0.42, 0, 0); B(g, 0.9, 0.06, 0.3, WOOD, 0, 0, 0);
+    for (let r = 0; r < 5; r++) { B(g, 0.84, 0.015, 0.015, 0x888888, 0, 0.2 + r * 0.14, 0); for (let k = 0; k < 10; k++) S(g, 0.035, k < 5 ? 0xe63946 : 0xf6efe4, -0.32 + k * 0.05 + (k >= 5 ? 0.12 : 0), 0.205 + r * 0.14, 0, 1, 1, 1, 6); }
+  });
+  // Leksakshylla
+  place(3.4, 11.65, Math.PI, 1.8, 0.45, g => {
+    B(g, 1.8, 0.7, 0.42, 0xf6efe4, 0, 0, 0); B(g, 1.7, 0.03, 0.38, 0xe6dccb, 0, 0.35, 0.02);
+    [0xe63946, 0x4ea8de, 0xffd166, 0x52b788].forEach((c, i) => B(g, 0.32, 0.28, 0.3, c, -0.6 + i * 0.4, 0.05, 0.02));
+    S(g, 0.12, 0xff8fab, -0.5, 0.52, 0, 1, 1, 1, 10); S(g, 0.12, 0x8ecae6, 0.1, 0.52, 0, 1, 1, 1, 10);
+  });
+  picture(4.2, 1.3, 4.12, 0, 3); picture(0.12, 1.3, 7.2, Math.PI / 2, 1);
+  plant(10.4, 4.6);
+  roomBits[1].cups = cupShelf(1, 5.2, 4.32, 0);
+}
+function vardagsrummet() {
+  floor(21, 32, 4, 12, TM('parkett'), 2.4);
+  rug(28.6, 8.6, 3.2, 3.8, 'blaMatta');
+  sofa(31.4, 8.6, -Math.PI / 2, 0x6c9bd2);
+  table(28.7, 8.6, 0, 0.8, 1.4, 0.4, 0xf6efe4);
+  armchair(28.6, 11.2, Math.PI, 0xe9c46a);
+  // Kakelugn i hörnet
+  place(31.2, 4.85, -Math.PI / 4, 0.9, 0.9, g => {
+    C(g, 0.45, 0.5, 0.25, 0xe8e2d6, 0, 0, 0, 12); C(g, 0.4, 0.42, 1.7, 0xfdfbf7, 0, 0.25, 0, 12);
+    for (let k = 0; k < 6; k++) C(g, 0.425, 0.425, 0.03, 0x8ecae6, 0, 0.35 + k * 0.28, 0, 12);
+    C(g, 0.47, 0.4, 0.18, 0xe8e2d6, 0, 1.95, 0, 12); S(g, 0.12, 0xe8e2d6, 0, 2.2, 0, 1, 1, 1, 8);
+    B(g, 0.3, 0.3, 0.05, 0x333333, 0, 0.45, 0.4);
+  });
+  inWallBucket('w:12:0', () => bookshelf(23.4, 11.72, Math.PI, 1.4, 1.9));
+  place(26.6, 11.7, Math.PI, 1.6, 0.4, g => { B(g, 1.6, 0.45, 0.4, DARKWOOD, 0, 0, 0); });
+  floorLamp(31.4, 11.4, false); plant(21.7, 11.3, true);
+  picture(31.88, 1.35, 7.6, -Math.PI / 2, 0, 1.0, 0.7); picture(31.88, 1.35, 9.6, -Math.PI / 2, 2, 0.7, 0.5);
+  roomBits[2].cups = cupShelf(2, 22.6, 4.32, 0);
+}
+function koket() {
+  floor(21, 32, -4, 4, TM('klinker'), 1.2);
+  kitchenRun(21.3, 28.6, -4, 1);
+  place(23.2, -3.4, 0, 0, 0, g => { B(g, 0.6, 0.02, 0.4, 0xb0b8c0, 0, 0.89, 0); C(g, 0.02, 0.02, 0.3, 0xb0b8c0, 0, 0.9, -0.2, 6); }); // diskho
+  place(25.6, -3.4, 0, 0, 0, g => { B(g, 0.62, 0.02, 0.5, 0x222222, 0, 0.9, 0); [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => C(g, 0.09, 0.09, 0.01, 0x555555, a * 0.15, 0.92, b * 0.12, 12)); });
+  place(31.55, -2.9, -Math.PI / 2, 0.8, 0.75, g => { B(g, 0.8, 1.95, 0.72, 0xf2f4f5, 0, 0, 0); B(g, 0.03, 0.5, 0.04, 0xaaaaaa, -0.3, 1.2, 0.37); B(g, 0.03, 0.3, 0.04, 0xaaaaaa, -0.3, 0.55, 0.37); B(g, 0.8, 0.01, 0.73, 0xd5d8da, 0, 0.8, 0); });
+  // Bord med muffinsformar i grupper (3 grupper med 4)
+  table(28.2, 0.6, 0, 1.9, 1.1, 0.75, 0xf6efe4);
+  for (let gi = 0; gi < 3; gi++) for (let k = 0; k < 4; k++) {
+    const x = 27.55 + gi * 0.65 + (k % 2) * 0.2, z = 0.42 + Math.floor(k / 2) * 0.24;
+    C(staging, 0.08, 0.06, 0.08, [0xff8fab, 0xffd166, 0x95d5b2][gi], x, 0.75, z, 10); S(staging, 0.08, 0xc68b59, x, 0.86, z, 1, 0.7, 1, 8);
+  }
+  chair(27.6, 1.5, Math.PI); chair(28.8, 1.5, Math.PI); chair(28.2, -0.3, 0);
+  place(31.65, 0.6, -Math.PI / 2, 1.4, 0.5, g => { B(g, 1.4, 0.9, 0.5, 0xfdfcfa, 0, 0, 0); B(g, 1.4, 0.04, 0.52, 0x3d405b, 0, 0.9, 0); C(g, 0.22, 0.15, 0.1, 0xf6efe4, 0, 0.94, 0, 12); S(g, 0.07, 0xe63946, -0.05, 1.06, 0, 1, 1, 1, 8); S(g, 0.07, 0xffd166, 0.05, 1.05, 0.05, 1, 1, 1, 8); S(g, 0.07, 0x95d5b2, 0, 1.06, -0.06, 1, 1, 1, 8); });
+  picture(21.12, 1.4, 2.6, Math.PI / 2, 1, 0.6, 0.45);
+  roomBits[3].cups = cupShelf(3, 30.4, 3.68, Math.PI);
+}
+function matsalen() {
+  floor(11, 21, -12, -4, TM('parkett'), 2.4);
+  rug(16, -9.3, 3.6, 2.6, 'randMatta');
+  table(16, -9.4, 0, 2.4, 1.2, 0.75, WOOD);
+  // Pizza i fjärdedelar och en tårta i halvor
+  C(staging, 0.47, 0.47, 0.02, 0xffffff, 15.4, 0.75, -9.4, 20);
+  [-1, 1].forEach(s => { const h = mesh(new CylinderGeometry(0.28, 0.28, 0.25, 16, 1, false, s > 0 ? 0.04 : Math.PI + 0.04, Math.PI - 0.08), 0xffafcc, 16.8 + s * 0.04, 0.88, -9.4); });
+  [-0.8, 0, 0.8].forEach(dx => { chair(16 + dx, -10.3, 0); chair(16 + dx, -8.5, Math.PI); });
+  place(20.6, -8, -Math.PI / 2, 1.8, 0.5, g => { B(g, 1.8, 0.85, 0.48, DARKWOOD, 0, 0, 0); for (let i = 0; i < 3; i++) B(g, 0.56, 0.7, 0.02, 0x8d6e63, -0.6 + i * 0.6, 0.08, 0.24); C(g, 0.12, 0.1, 0.3, 0xf6efe4, 0.5, 0.85, 0, 10); S(g, 0.15, 0xffafcc, 0.5, 1.25, 0, 1, 1, 1, 8); });
+  plant(11.7, -11.3, true); plant(20.3, -11.3);
+  picture(13.2, 1.3, -11.88, 0, 0, 1.0, 0.7); picture(15.2, 1.4, -11.88, 0, 2, 0.6, 0.45);
+  roomBits[4].cups = cupShelf(4, 18.4, -11.65, 0);
+}
+function badrummet() {
+  floor(0, 11, -4, 4, TM('rutor'), 1.0);
+  // Badkar
+  place(2.1, -3.15, 0, 3.2, 1.4, g => { B(g, 3.0, 0.6, 1.3, 0xffffff, 0, 0, 0); B(g, 2.7, 0.02, 1.0, 0x8ecae6, 0, 0.5, 0); C(g, 0.03, 0.03, 0.3, 0xb0b8c0, -1.3, 0.6, -0.4, 6); });
+  // Toalett
+  place(0.55, 2.4, Math.PI / 2, 0.6, 0.8, g => { C(g, 0.2, 0.16, 0.4, 0xffffff, 0, 0, 0.05, 14); C(g, 0.23, 0.23, 0.05, 0xffffff, 0, 0.4, 0.05, 14); B(g, 0.45, 0.45, 0.18, 0xffffff, 0, 0.35, -0.25); });
+  // Handfat och spegel
+  place(0.4, -0.6, Math.PI / 2, 1.0, 0.55, g => { B(g, 0.9, 0.75, 0.5, 0x8ecae6, 0, 0, 0); B(g, 0.95, 0.12, 0.55, 0xffffff, 0, 0.75, 0); B(g, 0.7, 0.85, 0.03, 0xdff4ff, 0, 1.2, -0.25); B(g, 0.78, 0.04, 0.05, 0xffffff, 0, 2.05, -0.25); });
+  rug(3.2, 2.2, 1.4, 0.9, 'gulMatta');
+  // Mönster: ankor och båtar i följd (A A B ...)
+  for (let i = 0; i < 6; i++) {
+    const x = 4.6 + i * 0.36, z = -3.55;
+    if (i % 3 === 2) { B(staging, 0.3, 0.1, 0.15, 0xe63946, x, 0.6, z); C(staging, 0.01, 0.01, 0.2, 0x8d6e63, x, 0.7, z, 4); }
+    else { S(staging, 0.11, 0xffd166, x, 0.68, z, 1.1, 0.9, 1, 10); S(staging, 0.07, 0xffd166, x + 0.08, 0.8, z, 1, 1, 1, 8); }
+  }
+  place(5.5, -3.7, 0, 2.3, 0.4, g => B(g, 2.3, 0.55, 0.38, 0xfdfcfa, 0, 0, 0));
+  // Badrumsvåg och balansvåg (likhet!)
+  place(4.8, 3.0, 0, 0, 0, g => { B(g, 0.4, 0.06, 0.4, 0xffffff, 0, 0, 0); C(g, 0.08, 0.08, 0.01, 0x222222, 0, 0.06, -0.08, 12); });
+  place(9.4, 2.7, 0, 1.8, 0.6, g => {
+    B(g, 0.12, 0.6, 0.12, DARKWOOD, 0, 0, 0); const beam = B(g, 1.8, 0.06, 0.12, 0xffd166, 0, 0.6, 0);
+    C(g, 0.22, 0.22, 0.04, 0xffd166, -0.85, 0.66, 0, 14); C(g, 0.22, 0.22, 0.04, 0xffd166, 0.85, 0.66, 0, 14);
+    B(g, 0.14, 0.14, 0.14, 0x4ea8de, -0.9, 0.7, 0); B(g, 0.14, 0.14, 0.14, 0x4ea8de, -0.78, 0.7, 0.05); B(g, 0.2, 0.2, 0.2, 0x4ea8de, 0.85, 0.7, 0);
+  });
+  place(10.8, -1.6, -Math.PI / 2, 0, 0, g => { B(g, 0.8, 0.04, 0.05, 0xb0b8c0, 0, 1.3, 0.05); B(g, 0.6, 0.6, 0.04, 0xffafcc, -0.1, 0.75, 0.08); });
+  roomBits[5].cups = cupShelf(5, 8.0, -3.72, 0);
+  // cupShelf ritar egen hylla; dra undan bänken så de inte krockar
+}
+function verkstaden() {
+  floor(0, 11, -12, -4, TM('betong'), 2);
+  place(3.4, -11.5, 0, 3.0, 0.85, g => {
+    B(g, 3.0, 0.08, 0.8, WOOD, 0, 0.85, 0); B(g, 0.1, 0.85, 0.7, DARKWOOD, -1.4, 0, 0); B(g, 0.1, 0.85, 0.7, DARKWOOD, 1.4, 0, 0); B(g, 2.8, 0.05, 0.6, DARKWOOD, 0, 0.25, 0);
+    B(g, 1.8, 0.02, 0.25, 0xffd166, -0.3, 0.93, 0.15); for (let k = 0; k <= 10; k++) B(g, 0.01, 0.01, 0.08, 0x222222, -1.15 + k * 0.17, 0.95, 0.06);
+    B(g, 3.0, 1.0, 0.04, 0xd4a373, 0, 1.15, -0.4); // verktygstavla
+    [[-1.1, 0xe63946], [-0.6, 0x4ea8de], [0.2, 0x2a9d8f], [0.8, 0xffd166]].forEach(([u, c]) => { B(g, 0.06, 0.45, 0.04, c, u, 1.35, -0.36); B(g, 0.22, 0.08, 0.05, 0x888888, u, 1.78, -0.36); });
+    C(g, 0.15, 0.15, 0.08, 0xffd166, 1.15, 0.93, 0.1, 14);
+  });
+  // Stor klocka
+  place(8.4, -11.86, 0, 0, 0, g => { C(g, 0.6, 0.6, 0.08, 0xffffff, 0, 1.75, 0, 28).rotation.x = Math.PI / 2; const ring = mesh(new TorusGeometry(0.6, 0.05, 8, 28), 0xf4a261, 0, 1.75, 0, g); for (let h = 0; h < 12; h++) B(g, 0.03, 0.08, 0.02, 0x222222, Math.sin(h * Math.PI / 6) * 0.5, 1.71 + Math.cos(h * Math.PI / 6) * 0.5, 0.05); });
+  place(0.4, -8.6, Math.PI / 2, 2.2, 0.5, g => { B(g, 2.2, 1.8, 0.45, 0x8d6e63, 0, 0, 0); for (let r = 0; r < 3; r++) { B(g, 2.1, 0.03, 0.42, 0x6d4c41, 0, 0.5 + r * 0.55, 0); for (let i = 0; i < 4; i++) B(g, 0.35, 0.28, 0.3, [0xe9c46a, 0x2a9d8f, 0xe76f51, 0x8ecae6][(i + r) % 4], -0.75 + i * 0.5, 0.53 + r * 0.55, 0.02); } });
+  mesh(new PlaneGeometry(0.7, 0.7), TM('kalender'), 0.12, 1.45, -6.2, staging, { cast: false }).rotation.y = Math.PI / 2;
+  // Former
+  mesh(new ConeGeometry(0.3, 0.6, 16), 0xe76f51, 2.4, 0.3, -5.2);
+  S(staging, 0.28, 0x4ea8de, 3.2, 0.28, -5.0);
+  B(staging, 0.5, 0.5, 0.5, 0x52b788, 4.0, 0, -5.1);
+  C(staging, 0.22, 0.22, 0.55, 0xffd166, 1.7, 0, -5.0, 16);
+  solid(1.4, 4.3, -5.4, -4.7);
+  B(staging, 0.1, 2.0, 0.04, 0xffd166, 10.6, 0, -11.7); // tumstock
+  roomBits[6].cups = cupShelf(6, 8.4, -4.5, Math.PI);
+}
+function spelrummet() {
+  floor(21, 32, -12, -4, TM('ljusParkett'), 2.2);
+  rug(26, -8, 4, 3, 'gulMatta');
+  place(26, -11.65, 0, 2.0, 0.45, g => { B(g, 2.0, 0.45, 0.42, 0xf6efe4, 0, 0, 0); B(g, 1.7, 1.0, 0.06, 0x222222, 0, 1.0, -0.1); B(g, 1.6, 0.9, 0.01, 0x3a86c8, 0, 1.05, -0.06); B(g, 0.3, 0.06, 0.2, 0x555555, 0.5, 0.45, 0.05); });
+  // Sittsäckar
+  S(staging, 0.45, 0xe76f51, 23.0, 0.3, -6.0, 1, 0.65, 1); S(staging, 0.45, 0x2a9d8f, 24.2, 0.3, -5.4, 1, 0.65, 1);
+  solid(22.5, 24.7, -6.5, -4.9);
+  // Spelbord med kort
+  table(29.4, -9.2, 0, 1.2, 1.2, 0.7, 0x2a9d8f);
+  for (let i = 0; i < 5; i++) B(staging, 0.18, 0.01, 0.26, i % 2 ? 0xffffff : 0xffd166, 29.0 + i * 0.2, 0.71, -9.3 + (i % 2) * 0.1);
+  chair(29.4, -8.3, Math.PI, 0xffd166); chair(29.4, -10.1, 0, 0xffd166);
+  // Stapeldiagram av klossar längs väggen
+  [3, 5, 2, 4].forEach((h, k) => { for (let j = 0; j < h; j++) B(staging, 0.32, 0.3, 0.32, [0xff8a5b, 0x4ea8de, 0xffd166, 0x52b788][k], 21.45, j * 0.31, -10.6 + k * 0.42); });
+  solid(21.1, 21.7, -10.9, -8.9);
+  mesh(new PlaneGeometry(1.0, 1.0), TM('diagram'), 21.12, 1.6, -7.2, staging, { cast: false }).rotation.y = Math.PI / 2;
+  plant(31.3, -11.3, true);
+  roomBits[7].cups = cupShelf(7, 31.65, -6.4, -Math.PI / 2);
+}
+function entren() {
+  floor(11, 21, 4, 12, TM('klinker'), 1.2);
+  rug(16, 11.2, 1.6, 0.9, 'randMatta');
+  place(12.6, 11.65, Math.PI, 1.2, 0.4, g => { B(g, 1.2, 0.5, 0.38, 0xf6efe4, 0, 0, 0); [0xe63946, 0x264653, 0xffafcc, 0x4ea8de].forEach((c, i) => { B(g, 0.12, 0.1, 0.25, c, -0.45 + i * 0.3, 0.5, 0); B(g, 0.12, 0.1, 0.25, c, -0.32 + i * 0.3, 0.5, 0); }); });
+  inWallBucket('w:12:0', () => place(19.6, 11.75, Math.PI, 1.4, 0.4, g => {
+    B(g, 1.4, 0.06, 0.25, WOOD, 0, 1.75, 0);
+    [[-0.45, 0xe76f51], [0.05, 0x2a9d8f], [0.5, 0xffd166]].forEach(([u, c]) => { mesh(new CapsuleGeometryLite(0.15, 0.5), c, u, 1.35, 0.08, g); });
+    B(g, 1.3, 0.45, 0.35, 0xf6efe4, 0, 0, 0.05);
+  }));
+  place(11.35, 5.6, Math.PI / 2, 1.3, 0.45, g => { B(g, 1.3, 0.45, 0.42, WOOD, 0, 0, 0); B(g, 1.2, 0.08, 0.38, 0xffafcc, 0, 0.45, 0); });
+  place(20.85, 5.2, -Math.PI / 2, 0, 0, g => { B(g, 0.7, 1.3, 0.04, 0xdff4ff, 0, 0.6, 0.02); B(g, 0.8, 1.4, 0.03, WOOD, 0, 0.55, 0); });
+  plant(14.3, 11.4);
+  bamboo(18.0, 11.4);
+}
+function hallen() {
+  floor(11, 21, -4, 4, TM('parkett'), 2.4);
+  rug(16, 0.3, 1.5, 5.2, 'randMatta');
+  place(11.35, 2.4, Math.PI / 2, 1.2, 0.4, g => { B(g, 1.2, 0.05, 0.38, WOOD, 0, 0.8, 0); B(g, 0.05, 0.8, 0.35, WOOD, -0.55, 0, 0); B(g, 0.05, 0.8, 0.35, WOOD, 0.55, 0, 0); C(g, 0.1, 0.12, 0.3, 0x8ecae6, 0.3, 0.85, 0, 10); C(g, 0.15, 0.22, 0.2, M(0xfff3c4, { emissive: 0x5a4a20 }), 0.3, 1.15, 0, 12); });
+  picture(13.4, 1.3, -3.88, 0, 1); picture(18.6, 1.3, -3.88, 0, 3);
+  picture(20.88, 1.3, -2.4, -Math.PI / 2, 2, 0.6, 0.45);
+  plant(20.3, -3.3, true); plant(11.7, -3.3);
+  bamboo(20.3, 3.2);
+}
+// CapsuleGeometry finns i three, men en enkel variant räcker för jackor
+function CapsuleGeometryLite(r, h) { return new CylinderGeometry(r, r * 1.2, h, 10); }
+
+function garden() {
+  floor(-30, 62, -40, 44, TM('gras'), 6, -0.03);
+  floor(15.2, 16.8, 12.1, 20, TM('betong'), 1.6, 0.0);
+  const tree = (x, z, s = 1) => place(x, z, 0, 0, 0, g => { C(g, 0.15 * s, 0.2 * s, 1.4 * s, 0x7f5539, 0, 0, 0, 8); S(g, 1.0 * s, 0x52b788, 0, 2.0 * s, 0, 1, 1.1, 1, 10); S(g, 0.7 * s, 0x40916c, 0.4 * s, 2.6 * s, 0.2 * s, 1, 1, 1, 8); });
+  [[-3, 14, 1.2], [-4, -2, 1], [-3, -15, 1.3], [36, 14, 1.1], [35, -3, 1.2], [36, -14, 1], [8, -15.5, 1], [24, -15, 1.2], [5, 16, 0.9], [27, 16.5, 1.1]].forEach(([x, z, s]) => tree(x, z, s));
+  for (let x = -6; x <= 38; x += 1.5) { if (x > 14.5 && x < 17.5) continue; B(staging, 0.1, 0.7, 0.1, 0xffffff, x, 0, 19); }
+  B(staging, 21, 0.08, 0.06, 0xffffff, 4, 0.55, 19); B(staging, 20.5, 0.08, 0.06, 0xffffff, 27.75, 0.55, 19);
+  place(18.5, 18, 0, 0, 0, g => { B(g, 0.1, 1.0, 0.1, 0x333333, 0, 0, 0); B(g, 0.35, 0.3, 0.45, 0x2a9d8f, 0, 1.0, 0); });
+  [[10, 14], [22, 14.5], [-2, 6], [34, 6]].forEach(([x, z]) => { S(staging, 0.6, 0x74c69d, x, 0.35, z, 1.3, 0.8, 1); S(staging, 0.12, 0xffafcc, x + 0.3, 0.75, z + 0.2); S(staging, 0.12, 0xffd166, x - 0.3, 0.7, z - 0.1); });
+}
+
+// ---------- Saker att leka med ----------
+function addInteractive(kind, x, z, obj, extra = {}) { interactives.push(Object.assign({ kind, x, z, r: 1.3, obj, cool: 0, t: 0 }, extra)); return obj; }
+function dynGroup(x, y, z) { const g = new Group(); g.position.set(x, y, z); root.add(g); return g; }
+function dm(geo, c, x, y, z, parent) { return mesh(geo, c, x, y, z, parent); }
+function buildInteractives() {
+  // Boll i hallen som man kan knuffa
+  const ball = dynGroup(16, 0.28, 1.5);
+  dm(new SphereGeometry(0.28, 18, 14), 0xe63946, 0, 0, 0, ball); dm(new TorusGeometry(0.28, 0.04, 6, 20), 0xffffff, 0, 0, 0, ball);
+  addInteractive('ball', 16, 1.5, ball, { vx: 0, vz: 0, r: 0.75 });
+  // Badanka som gungar
+  const duck = dynGroup(2.4, 0.55, -3.0);
+  dm(new SphereGeometry(0.16, 12, 10), 0xffd166, 0, 0, 0, duck); dm(new SphereGeometry(0.1, 10, 8), 0xffd166, 0.12, 0.14, 0, duck); dm(new ConeGeometry(0.04, 0.08, 6), 0xf4a261, 0.22, 0.13, 0, duck).rotation.z = -Math.PI / 2;
+  addInteractive('duck', 2.4, -2.0, duck, { msg: '🛁 Kvack! Kvack!' });
+  // Tv:n i vardagsrummet slås på
+  const tv = dynGroup(26.6, 0.45, 11.62);
+  dm(new BoxGeometry(1.5, 0.9, 0.06), 0x222222, 0, 0.5, 0, tv);
+  const screen = dm(new PlaneGeometry(1.38, 0.78), new MeshLambertMaterial({ color: 0x111111 }), 0, 0.5, -0.035, tv); screen.rotation.y = Math.PI;
+  addInteractive('tv', 26.6, 11.0, tv, { screen, on: false, msg: '📺 Pandanyheterna: i dag är det bambu till middag!' });
+  // Golvlampan tänds/släcks (vardagsrummet)
+  const lampShade = dm(new CylinderGeometry(0.16, 0.26, 0.32, 16), new MeshLambertMaterial({ color: 0xfff3c4, emissive: 0x5a4a20 }), 31.4, 1.61, 11.4, root);
+  addInteractive('lamp', 31.0, 11.0, lampShade, { on: true });
+  // Klossarna i barnrummet rasar och byggs upp
+  const tower = dynGroup(8.6, 0, 9.6);
+  [0xe63946, 0xffd166, 0x4ea8de, 0x52b788, 0xff8fab].forEach((c, i) => dm(new BoxGeometry(0.3, 0.3, 0.3), c, 0, 0.15 + i * 0.31, 0, tower));
+  solid(8.4, 8.8, 9.4, 9.8);
+  addInteractive('tower', 8.6, 9.6, tower, { msg: '🧱 Krasch! Hur många klossar var det? 5!' });
+  // Pizzan snurrar
+  const pizza = dynGroup(15.4, 0.78, -9.4);
+  for (let q = 0; q < 4; q++) dm(new CylinderGeometry(0.42, 0.42, 0.05, 20, 1, false, q * Math.PI / 2 + 0.05, Math.PI / 2 - 0.1), q === 0 ? 0xf4a261 : 0xe76f51, 0, q === 0 ? 0.04 : 0, 0, pizza);
+  addInteractive('spin', 15.4, -8.2, pizza, { msg: '🍕 Pizzan har 4 lika stora bitar. En bit är en fjärdedel!', r: 1.1 });
+  // Klockan i verkstaden snurrar visarna
+  const hands = dynGroup(8.4, 1.75, -11.78);
+  const hh = dm(new BoxGeometry(0.05, 0.3, 0.02), 0x222222, 0, 0.13, 0, hands); const mh = new Group(); hands.add(mh); dm(new BoxGeometry(0.035, 0.45, 0.02), 0x222222, 0, 0.2, 0.01, mh);
+  addInteractive('clock', 8.4, -10.6, hands, { minute: mh, hourHand: hh, hour: 3 });
+  // Tärningar på spelbordet
+  const dice = [0, 1].map(i => { const d = dynGroup(29.15 + i * 0.5, 0.86, -9.05); dm(new BoxGeometry(0.22, 0.22, 0.22), 0xffffff, 0, 0, 0, d); return d; });
+  addInteractive('dice', 29.4, -8.0, dice, { r: 1.2 });
+  // Muffinsen hoppar
+  addInteractive('muffins', 28.2, 1.9, null, { msg: '🧁 3 grupper med 4 muffins = 12 muffins!', r: 1.1 });
+  // Jackorna vid dörren / dörrklockan
+  addInteractive('bell', 16, 11.0, null, { msg: '🔔 Ding-dong! Välkommen hem!', r: 0.9 });
+  // Balansvågen i badrummet
+  addInteractive('scale', 9.4, 1.8, null, { msg: '⚖️ Vågen väger jämnt: 1 + 1 = 2 på ena sidan, 2 på andra!', r: 1.1 });
+  // Fler saker som säger något när pandan kommer nära
+  addInteractive('bounce', 1.6, 6.9, null, { msg: '💤 Boing, boing! Pandan studsar i sängen.', r: 0.9 });
+  addInteractive('say', 30.6, 5.6, null, { msg: '🔥 Mys! Kakelugnen är varm och skön.', r: 1.0 });
+  addInteractive('say', 2.9, -5.9, null, { msg: '🔺 Kon, ⚪ klot, 🟩 kub och 🟡 cylinder. Vilken form rullar bäst?', r: 1.1 });
+  addInteractive('bounce', 18.0, 10.6, null, { msg: '🎋 Mums! Pandan tar en tugga bambu.', r: 0.9 });
+  addInteractive('bounce', 20.3, 2.4, null, { msg: '🎋 Mer bambu! Pandan blir glad.', r: 0.9 });
+  addInteractive('say', 26.0, -10.6, null, { msg: '🎮 Tv-spel efter matten? Först 10 uppgifter, sen en runda!', r: 1.0 });
+  addInteractive('say', 10.0, 10.6, null, { msg: '🧮 Kulramen: 5 röda och 5 vita kulor på varje rad. 5 + 5 = 10!', r: 1.0 });
+  addInteractive('say', 8.1, 5.1, null, { msg: '🟧 4 tiotalsstavar och 6 ental. Det blir 46!', r: 1.0 });
+  // Kylskåpet
+  addInteractive('fridge', 30.8, -2.9, null, { msg: '🧊 Kylskåpet är fullt av bambuglass!', r: 1.0 });
+}
+
+// ---------- Sifferkort att hitta ----------
+// 10 kort (1-10) gömda i huset. Hittar man kortet visas dess tiokamrat.
+const CARD_SPOTS = [
+  [9.4, 5.2], [1.5, 7.3], [30.8, 6.0], [22.2, 4.8], [22.5, -1.5], [16.0, -11.2], [3.2, 1.2], [1.4, -6.0], [31.2, -11.0], [12.0, -1.6]
+];
+function cardSprite(n) {
+  return sprite((g, w, h) => {
+    g.fillStyle = 'rgba(0,0,0,.15)'; g.beginPath(); g.roundRect(10, 12, w - 16, h - 16, 18); g.fill();
+    g.fillStyle = '#fff'; g.beginPath(); g.roundRect(4, 4, w - 16, h - 16, 18); g.fill();
+    g.lineWidth = 8; g.strokeStyle = '#ffb703'; g.stroke();
+    g.fillStyle = '#2d6a4f'; g.font = `900 ${n === 10 ? 70 : 88}px "Nunito",system-ui,sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(n), (w - 12) / 2 + 2, (h - 12) / 2 + 6);
+  }, 128, 160, 0.55);
+}
+function buildCards() {
+  CARD_SPOTS.forEach(([x, z], i) => { const s = cardSprite(i + 1); s.position.set(x, 0.7, z); root.add(s); cards.push({ n: i + 1, x, z, sprite: s }); });
+}
+
+// ---------- Allt ----------
+export function buildWorld(parent, labelFn, emojiFn, colorOf) {
+  root = parent;
+  ROOMS.forEach(r => { roomBits[r.id] = {}; });
+  // Ytterväggar med fönster
+  wall(0, -12, 32, -12, { outer: true, wins: [[3.5, 1.4], [13, 1.4], [29.5, 1.4]] });
+  wall(0, 12, 32, 12, { outer: true, wins: [[5.5, 1.6], [28.5, 1.6]], frontDoor: 16 });
+  wall(0, -12, 0, 12, { outer: true, wins: [[2, 1.4], [6.8, 1.0], [15.5, 1.0], [20, 1.4]] });
+  wall(32, -12, 32, 12, { outer: true, wins: [[2, 1.4], [10.6, 1.2], [18.5, 1.6]] });
+  // Innerväggar (dörrhål [mitt längs väggen, bredd])
+  wall(11, 4, 11, 12, { gaps: [[4, 1.8]] });
+  wall(11, -4, 11, 4, { gaps: [[4, 1.8]] });
+  wall(11, -12, 11, -4, { gaps: [[4, 1.8]] });
+  wall(21, 4, 21, 12, { gaps: [[4, 3.6]] });
+  wall(21, -4, 21, 4, { gaps: [[4, 1.8]] });
+  wall(21, -12, 21, -4);
+  wall(0, 4, 11, 4); wall(11, 4, 21, 4, { gaps: [[5, 3.6]] }); wall(21, 4, 32, 4, { gaps: [[5.5, 5]] });
+  wall(0, -4, 11, -4); wall(11, -4, 21, -4, { gaps: [[5, 1.8]] }); wall(21, -4, 32, -4, { gaps: [[9, 1.8]] });
+
+  barnrummet(); vardagsrummet(); koket(); matsalen(); badrummet(); verkstaden(); spelrummet(); entren(); hallen(); garden();
+
+  // Mattor, ikoner och skyltar
+  ROOMS.forEach(r => {
+    const col = colorOf(r.id);
+    C(staging, 0.95, 0.95, 0.05, col, r.mat[0], 0.015, r.mat[1], 32, { cast: false });
+    C(staging, 0.72, 0.72, 0.06, new Color(col).lerp(new Color(0xffffff), 0.55), r.mat[0], 0.016, r.mat[1], 32, { cast: false });
+    const icon = emojiFn(r.id); icon.position.set(r.mat[0], 1.7, r.mat[1]); root.add(icon);
+    roomBits[r.id].icon = icon;
+  });
+  DOORS.forEach(d => {
+    if (d.room && !d.nolabel) { const lb = labelFn(d.room); lb.position.set(d.x + d.ax * 0.5, WALL_H + 0.35, d.z + d.az * 0.5); root.add(lb); }
+    if (!d.lock) return;
+    const g = new Group(); g.position.set(d.x, 0, d.z); if (d.along === 'z') g.rotation.y = Math.PI / 2; root.add(g);
+    const col = colorOf(d.room);
+    mesh(new BoxGeometry(d.w - 0.1, DOOR_H - 0.1, 0.1), col, 0, (DOOR_H - 0.1) / 2, 0, g);
+    for (let i = 0; i < 2; i++) mesh(new BoxGeometry(d.w - 0.5, 0.6, 0.02), new Color(col).multiplyScalar(0.85).getHex(), 0, 0.5 + i * 0.85, 0.06, g);
+    const face = d.along === 'z' ? d.ax : d.az; // sidan man kommer från
+    mesh(new TorusGeometry(0.13, 0.04, 8, 16), 0xffb703, 0, 1.18, face * 0.12, g);
+    mesh(new BoxGeometry(0.34, 0.28, 0.1), 0xffb703, 0, 1.0, face * 0.12, g);
+    const lockIcon = emojiFn('🔒'); lockIcon.scale.multiplyScalar(0.6); lockIcon.position.set(0, 1.6, face * 0.4); g.add(lockIcon);
+    const s = d.along === 'z' ? solid(d.x - 0.2, d.x + 0.2, d.z - d.w / 2, d.z + d.w / 2) : solid(d.x - d.w / 2, d.x + d.w / 2, d.z - 0.2, d.z + 0.2);
+    roomBits[d.room].lockGroup = g; roomBits[d.room].lockSolid = s; roomBits[d.room].door = d;
+  });
+  buildInteractives();
+  buildCards();
+}
