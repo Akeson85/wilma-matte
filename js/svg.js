@@ -178,15 +178,24 @@
   }
   // Dela ut n saker till g mottagare, en i taget. who: 'panda' eller 'bowl'. anim=false ger startbilden.
   function share(n, g, who = 'panda', anim = true) {
-    const colW = 110, W = Math.max(g * colW + 20, 300), pileCols = Math.min(n, 10);
+    const colW = 110, W = Math.max(g * colW + 20, 300), off = (W - g * colW) / 2, pileCols = Math.min(n, 10);
     const pileX = i => W / 2 - (pileCols - 1) * 13 + (i % pileCols) * 26, pileY = i => 22 + Math.floor(i / pileCols) * 24;
-    const tx = (gi, slot) => 10 + gi * colW + colW / 2 - 24 + (slot % 3) * 24, ty = (slot) => 105 + Math.floor(slot / 3) * 22;
-    const each = Math.ceil(n / g), H = 105 + Math.ceil(each / 3) * 22 + 70;
+    const each = Math.ceil(n / g), rows = Math.ceil(each / 3), top = 100 + Math.max(0, Math.ceil(n / pileCols) - 2) * 24;
+    const gx = gi => off + gi * colW + colW / 2;
+    const tx = (gi, slot) => gx(gi) - 24 + (slot % 3) * 24, ty = slot => top + 14 + Math.floor(slot / 3) * 22;
+    const bottom = top + 14 + rows * 22;
+    const H = bottom + (who === 'panda' ? 86 : 52);
     let s = '';
     for (let gi = 0; gi < g; gi++) {
-      const cx = 10 + gi * colW + colW / 2;
-      s += who === 'panda' ? miniPanda(cx, H - 40, 24) : `<ellipse cx="${cx}" cy="${H - 34}" rx="46" ry="20" fill="${C.soft}" stroke="${C.ink}" stroke-width="2"/>`;
-      s += `<rect x="${cx - 48}" y="91" width="96" height="${Math.ceil(each / 3) * 22 + 14}" rx="12" fill="none" stroke="#cbd5cf" stroke-width="2" stroke-dasharray="5 4"/>`;
+      const cx = gx(gi);
+      if (who === 'panda') {
+        s += `<rect x="${cx - 46}" y="${top}" width="92" height="${rows * 22 + 12}" rx="12" fill="#f4faf5" stroke="#cbd5cf" stroke-width="2" stroke-dasharray="5 4"/>`;
+        s += miniPanda(cx, bottom + 30, 24);
+      } else {
+        // Skål som godiset hamnar i
+        s += `<path d="M${cx - 50},${top} Q${cx - 50},${bottom + 22} ${cx},${bottom + 22} Q${cx + 50},${bottom + 22} ${cx + 50},${top} Z" fill="${C.soft}" stroke="${C.ink}" stroke-width="2.5"/>`;
+        s += `<ellipse cx="${cx}" cy="${top}" rx="50" ry="7" fill="#fff" stroke="${C.ink}" stroke-width="2.5"/>`;
+      }
     }
     for (let i = 0; i < n; i++) {
       const gi = i % g, slot = Math.floor(i / g);
@@ -197,7 +206,7 @@
     }
     if (anim) for (let gi = 0; gi < g; gi++) {
       const got = Math.floor(n / g) + (gi < n % g ? 1 : 0);
-      s += `<text class="pop" style="animation-delay:${(.9 + n * .45).toFixed(2)}s" x="${10 + gi * colW + colW / 2}" y="${H - 2}" text-anchor="middle" font-size="18" font-weight="bold" fill="${C.ink}">${got} st</text>`;
+      s += `<text class="pop" style="animation-delay:${(.9 + n * .45).toFixed(2)}s" x="${gx(gi)}" y="${H - 8}" text-anchor="middle" font-size="20" font-weight="bold" fill="${C.ink}">${got} st</text>`;
     }
     return wrap(W, H, s);
   }
