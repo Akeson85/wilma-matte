@@ -1,5 +1,5 @@
 // Pandahuset: planlösning som en svensk villa, möbler, trädgård, saker att leka med och sifferkort att hitta.
-import { Group, MeshLambertMaterial, BoxGeometry, CylinderGeometry, ConeGeometry, TorusGeometry, SphereGeometry, PlaneGeometry, Color } from 'three';
+import { Group, MeshLambertMaterial, MeshBasicMaterial, RingGeometry, BoxGeometry, CylinderGeometry, ConeGeometry, TorusGeometry, SphereGeometry, PlaneGeometry, Color } from 'three';
 import { M, TM, B, C, S, mesh, place, floor, solid, solids, fades, setBucket, staging, sprite, rnd } from './kit.js';
 
 export const WALL_H = 2.6, DOOR_H = 2.05, T = 0.2;
@@ -66,10 +66,11 @@ function wall(x1, z1, x2, z2, { gaps = [], wins = [], outer = false, frontDoor =
       if (alongX) B(staging, w + 0.2, 0.05, 0.18, FRAME, x1 + c, 0.88, z1 + side * 0.15); else B(staging, 0.18, 0.05, w + 0.2, FRAME, x1 + side * 0.15, 0.88, z1 + c);
     }
   });
-  if (frontDoor !== null) { // ytterdörr (dekor, på insidan)
-    at(frontDoor, 0, 1.25, 2.1, T + 0.08, 0x7a4a2b);
-    at(frontDoor, 0, 1.4, 2.2, T + 0.04, FRAME);
-    if (alongX) { S(staging, 0.06, 0xffc300, x1 + frontDoor + 0.45, 1.05, z1 - 0.17); B(staging, 0.5, 0.35, 0.03, GLASS, x1 + frontDoor, 1.5, z1 - 0.15); }
+  if (frontDoor !== null && alongX) { // öppen ytterdörr
+    const hx = x1 + frontDoor - 0.85;
+    B(staging, 0.07, 2.0, 1.2, 0x7a4a2b, hx + 0.06, 0, z1 - 0.7); B(staging, 0.02, 0.35, 0.5, GLASS, hx + 0.1, 1.4, z1 - 0.7);
+    S(staging, 0.05, 0xffc300, hx + 0.12, 1.0, z1 - 1.2);
+    solid(hx, hx + 0.12, z1 - 1.3, z1 - 0.1);
   }
   setBucket('static');
 }
@@ -365,15 +366,44 @@ function hallen() {
 // CapsuleGeometry finns i three, men en enkel variant räcker för jackor
 function CapsuleGeometryLite(r, h) { return new CylinderGeometry(r, r * 1.2, h, 10); }
 
+export const swing = {}, tramp = {};
 function garden() {
   floor(-30, 62, -40, 44, TM('gras'), 6, -0.03);
-  floor(15.2, 16.8, 12.1, 20, TM('betong'), 1.6, 0.0);
-  const tree = (x, z, s = 1) => place(x, z, 0, 0, 0, g => { C(g, 0.15 * s, 0.2 * s, 1.4 * s, 0x7f5539, 0, 0, 0, 8); S(g, 1.0 * s, 0x52b788, 0, 2.0 * s, 0, 1, 1.1, 1, 10); S(g, 0.7 * s, 0x40916c, 0.4 * s, 2.6 * s, 0.2 * s, 1, 1, 1, 8); });
-  [[-3, 14, 1.2], [-4, -2, 1], [-3, -15, 1.3], [36, 14, 1.1], [35, -3, 1.2], [36, -14, 1], [8, -15.5, 1], [24, -15, 1.2], [5, 16, 0.9], [27, 16.5, 1.1]].forEach(([x, z, s]) => tree(x, z, s));
-  for (let x = -6; x <= 38; x += 1.5) { if (x > 14.5 && x < 17.5) continue; B(staging, 0.1, 0.7, 0.1, 0xffffff, x, 0, 19); }
-  B(staging, 21, 0.08, 0.06, 0xffffff, 4, 0.55, 19); B(staging, 20.5, 0.08, 0.06, 0xffffff, 27.75, 0.55, 19);
-  place(18.5, 18, 0, 0, 0, g => { B(g, 0.1, 1.0, 0.1, 0x333333, 0, 0, 0); B(g, 0.35, 0.3, 0.45, 0x2a9d8f, 0, 1.0, 0); });
-  [[10, 14], [22, 14.5], [-2, 6], [34, 6]].forEach(([x, z]) => { S(staging, 0.6, 0x74c69d, x, 0.35, z, 1.3, 0.8, 1); S(staging, 0.12, 0xffafcc, x + 0.3, 0.75, z + 0.2); S(staging, 0.12, 0xffd166, x - 0.3, 0.7, z - 0.1); });
+  floor(15.2, 16.8, 12.1, 19.4, TM('betong'), 1.6, 0.0);
+  floor(-4.5, 36.5, -16, -13.5, TM('betong'), 1.6, -0.01); // gång bakom huset
+  const tree = (x, z, s = 1) => { place(x, z, 0, 0, 0, g => { C(g, 0.15 * s, 0.2 * s, 1.4 * s, 0x7f5539, 0, 0, 0, 8); S(g, 1.0 * s, 0x52b788, 0, 2.0 * s, 0, 1, 1.1, 1, 10); S(g, 0.7 * s, 0x40916c, 0.4 * s, 2.6 * s, 0.2 * s, 1, 1, 1, 8); }); solid(x - 0.3 * s, x + 0.3 * s, z - 0.3 * s, z + 0.3 * s); };
+  [[-3, 14, 1.2], [-4, -2, 1], [-3.5, -16, 1.3], [36, 14, 1.1], [35.5, -3, 1.2], [36, -16, 1], [8, -17, 1], [24, -17, 1.2], [2.5, 17, 0.9], [29.5, 17.2, 1.1], [-4, 6, 0.9], [36, 6, 0.9]].forEach(([x, z, s]) => tree(x, z, s));
+  // Staket runt tomten
+  const X1 = -6.5, X2 = 38.5, Z1 = -18.8, Z2 = 19.5;
+  for (let x = X1; x <= X2 + 0.01; x += 1.5) { B(staging, 0.1, 0.8, 0.1, 0xffffff, x, 0, Z1); B(staging, 0.1, 0.8, 0.1, 0xffffff, x, 0, Z2); }
+  for (let z = Z1; z <= Z2 + 0.01; z += 1.5) { B(staging, 0.1, 0.8, 0.1, 0xffffff, X1, 0, z); B(staging, 0.1, 0.8, 0.1, 0xffffff, X2, 0, z); }
+  [0.35, 0.65].forEach(y => { B(staging, X2 - X1, 0.07, 0.05, 0xffffff, (X1 + X2) / 2, y, Z1); B(staging, X2 - X1, 0.07, 0.05, 0xffffff, (X1 + X2) / 2, y, Z2); B(staging, 0.05, 0.07, Z2 - Z1, 0xffffff, X1, y, (Z1 + Z2) / 2); B(staging, 0.05, 0.07, Z2 - Z1, 0xffffff, X2, y, (Z1 + Z2) / 2); });
+  solid(X1, X2, Z1 - 0.2, Z1 + 0.2); solid(X1, X2, Z2 - 0.2, Z2 + 0.2); solid(X1 - 0.2, X1 + 0.2, Z1, Z2); solid(X2 - 0.2, X2 + 0.2, Z1, Z2);
+  place(18.5, 18.6, 0, 0.4, 0.4, g => { B(g, 0.1, 1.0, 0.1, 0x333333, 0, 0, 0); B(g, 0.35, 0.3, 0.45, 0x2a9d8f, 0, 1.0, 0); });
+  [[10.5, 13.6], [21, 13.8], [-2, 9.5], [34, 9.5], [12, -14.6], [30, -14.6]].forEach(([x, z]) => { S(staging, 0.6, 0x74c69d, x, 0.35, z, 1.3, 0.8, 1); S(staging, 0.12, 0xffafcc, x + 0.3, 0.75, z + 0.2); S(staging, 0.12, 0xffd166, x - 0.3, 0.7, z - 0.1); solid(x - 0.7, x + 0.7, z - 0.5, z + 0.5); });
+  // Blomrabatt och sandlåda bakom huset
+  place(6, -15.2, 0, 3, 1.6, g => { B(g, 3, 0.25, 1.6, 0xd4a373, 0, 0, 0); B(g, 2.8, 0.05, 1.4, 0xf1e3b6, 0, 0.22, 0); S(g, 0.25, 0xe63946, -0.8, 0.35, 0.2, 1, 0.8, 1, 10); C(g, 0.12, 0.2, 0.25, 0x4ea8de, 0.6, 0.27, -0.2, 10); });
+  for (let i = 0; i < 9; i++) { const x = 17 + i * 0.6; C(staging, 0.02, 0.02, 0.4, 0x40916c, x, 0, -14.2, 5); S(staging, 0.1, [0xffafcc, 0xffd166, 0xe76f51][i % 3], x, 0.45, -14.2, 1, 0.7, 1, 8); }
+  // Gunga (dynamisk sits)
+  place(8, 15.6, 0, 0, 0, g => {
+    [-1.25, 1.25].forEach(dx => { const a = B(g, 0.1, 2.6, 0.1, 0xe76f51, dx, 0, -0.45); a.rotation.x = 0.18; const b = B(g, 0.1, 2.6, 0.1, 0xe76f51, dx, 0, 0.45); b.rotation.x = -0.18; });
+    B(g, 2.7, 0.12, 0.12, 0xe76f51, 0, 2.48, 0);
+  });
+  solid(6.6, 6.9, 14.9, 16.3); solid(9.1, 9.4, 14.9, 16.3);
+  const seat = new Group(); seat.position.set(8, 2.5, 15.6); root.add(seat);
+  mesh(new BoxGeometry(0.75, 0.06, 0.4), 0xffd166, 0, -1.95, 0, seat);
+  [-0.33, 0.33].forEach(dx => mesh(new CylinderGeometry(0.015, 0.015, 1.95, 4), 0x555555, dx, -0.97, 0, seat));
+  Object.assign(swing, { x: 8, z: 15.6, seat, pivotY: 2.5, len: 1.95 });
+  // Studsmatta
+  place(24.5, 15.6, 0, 0, 0, g => {
+    for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3; C(g, 0.04, 0.04, 0.55, 0x555555, Math.cos(a) * 1.5, 0, Math.sin(a) * 1.5, 6); C(g, 0.03, 0.03, 1.3, 0x52b788, Math.cos(a) * 1.55, 0.55, Math.sin(a) * 1.55, 6); }
+    const ring = mesh(new TorusGeometry(1.55, 0.09, 8, 32), 0x4ea8de, 0, 0.58, 0, g); ring.rotation.x = Math.PI / 2;
+    const top = mesh(new TorusGeometry(1.55, 0.035, 6, 32), 0x52b788, 0, 1.85, 0, g); top.rotation.x = Math.PI / 2;
+  });
+  const bed = mesh(new CylinderGeometry(1.45, 1.45, 0.04, 32), 0x264653, 24.5, 0.56, 15.6, root);
+  Object.assign(tramp, { x: 24.5, z: 15.6, bed });
+  // Skylt vid grinden
+  place(15.0, 18.9, 0, 0, 0, g => { B(g, 0.08, 1.1, 0.08, 0x7f5539, 0, 0, 0); B(g, 0.9, 0.45, 0.06, 0xf6efe4, 0, 1.0, 0.05); });
 }
 
 // ---------- Saker att leka med ----------
@@ -428,6 +458,8 @@ function buildInteractives() {
   addInteractive('say', 26.0, -10.6, null, { msg: '🎮 Tv-spel efter matten? Först 10 uppgifter, sen en runda!', r: 1.0 });
   addInteractive('say', 10.0, 10.6, null, { msg: '🧮 Kulramen: 5 röda och 5 vita kulor på varje rad. 5 + 5 = 10!', r: 1.0 });
   addInteractive('say', 8.1, 5.1, null, { msg: '🟧 4 tiotalsstavar och 6 ental. Det blir 46!', r: 1.0 });
+  addInteractive('swing', 8, 16.5, null, { r: 0.8 });
+  addInteractive('tramp', 24.5, 15.6, null, { r: 1.0 });
   // Kylskåpet
   addInteractive('fridge', 30.8, -2.9, null, { msg: '🧊 Kylskåpet är fullt av bambuglass!', r: 1.0 });
 }
@@ -455,7 +487,7 @@ export function buildWorld(parent, labelFn, emojiFn, colorOf) {
   ROOMS.forEach(r => { roomBits[r.id] = {}; });
   // Ytterväggar med fönster
   wall(0, -12, 32, -12, { outer: true, wins: [[3.5, 1.4], [13, 1.4], [29.5, 1.4]] });
-  wall(0, 12, 32, 12, { outer: true, wins: [[5.5, 1.6], [28.5, 1.6]], frontDoor: 16 });
+  wall(0, 12, 32, 12, { outer: true, wins: [[5.5, 1.6], [28.5, 1.6]], gaps: [[16, 1.7]], frontDoor: 16 });
   wall(0, -12, 0, 12, { outer: true, wins: [[2, 1.4], [6.8, 1.0], [15.5, 1.0], [20, 1.4]] });
   wall(32, -12, 32, 12, { outer: true, wins: [[2, 1.4], [10.6, 1.2], [18.5, 1.6]] });
   // Innerväggar (dörrhål [mitt längs väggen, bredd])
@@ -475,8 +507,10 @@ export function buildWorld(parent, labelFn, emojiFn, colorOf) {
     const col = colorOf(r.id);
     C(staging, 0.95, 0.95, 0.05, col, r.mat[0], 0.015, r.mat[1], 32, { cast: false });
     C(staging, 0.72, 0.72, 0.06, new Color(col).lerp(new Color(0xffffff), 0.55), r.mat[0], 0.016, r.mat[1], 32, { cast: false });
-    const icon = emojiFn(r.id); icon.position.set(r.mat[0], 1.7, r.mat[1]); root.add(icon);
-    roomBits[r.id].icon = icon;
+    const icon = emojiFn(r.id); icon.position.set(r.mat[0], 1.9, r.mat[1]); root.add(icon);
+    const pulse = mesh(new RingGeometry(0.95, 1.25, 40), new MeshBasicMaterial({ color: col, transparent: true, depthWrite: false }), r.mat[0], 0.05, r.mat[1], root, { cast: false, receive: false });
+    pulse.rotation.x = -Math.PI / 2;
+    roomBits[r.id].icon = icon; roomBits[r.id].pulse = pulse;
   });
   DOORS.forEach(d => {
     if (d.room && !d.nolabel) { const lb = labelFn(d.room); lb.position.set(d.x + d.ax * 0.5, WALL_H + 0.35, d.z + d.az * 0.5); root.add(lb); }

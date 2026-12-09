@@ -7,7 +7,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mesh } from './kit.js';
 
 const MODEL_URL = new URL('../models/panda.glb', import.meta.url).href;
-const MODEL_HEIGHT = 1.5;
+const MODEL_HEIGHT = 1.9;
 let panda, shapes, custom = null, rig = null, mixer = null, clips = {}, curClip = null, legs = [], arms = [], body, head;
 const add = (geo, color, x, y, z, parent) => mesh(geo, color, x, y, z, parent);
 
@@ -39,7 +39,7 @@ function makePanda() {
   return g;
 }
 function shadow() {
-  const sh = new Mesh(new CircleGeometry(0.45, 20), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.12, depthWrite: false }));
+  const sh = new Mesh(new CircleGeometry(0.55, 20), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.12, depthWrite: false }));
   sh.rotation.x = -Math.PI / 2; sh.position.y = 0.02; return sh;
 }
 function loadCustomPanda() {
@@ -127,7 +127,7 @@ function playClip(name) {
 
 
 export function createPanda(parent) {
-  panda = new Group(); shapes = makePanda(); panda.add(shapes, shadow()); parent.add(panda);
+  panda = new Group(); shapes = makePanda(); shapes.scale.setScalar(1.27); panda.add(shapes, shadow()); parent.add(panda);
   loadCustomPanda();
   return panda;
 }
