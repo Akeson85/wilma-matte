@@ -5,8 +5,14 @@ import {
   WebGLRenderer, Scene, PerspectiveCamera, Color, HemisphereLight, DirectionalLight, Group, Mesh,
   MeshLambertMaterial, MeshBasicMaterial, BoxGeometry, SphereGeometry, CylinderGeometry, CapsuleGeometry,
   ConeGeometry, TorusGeometry, PlaneGeometry, CircleGeometry, Sprite, SpriteMaterial, CanvasTexture,
-  Vector3, Fog, SRGBColorSpace
+  Vector3, Fog, SRGBColorSpace, Box3, AnimationMixer, LoopRepeat
 } from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+// Egen pandamodell: lägg en fil som heter panda.glb i mappen models/ i repot.
+// Finns den används den, annars pandan av enkla former nedan.
+const MODEL_URL = new URL('../models/panda.glb', import.meta.url).href;
+const MODEL_HEIGHT = 1.5;
 
 // ---------- Planritning ----------
 // X åt höger, Z nedåt på skärmen. Korridor z -2..2, rum norr (z -11..-2) och söder (z 2..11).
@@ -25,7 +31,7 @@ const WALL_H = 1.6, LOW_H = 0.45, T = 0.3, DOOR = 2.2;
 
 let built = false, running = false, raf = 0, last = 0;
 let renderer, scene, camera, root, hud, card, cardKey = '', toast;
-let panda, legs = [], arms = [], body, head;
+let panda, shapes, custom = null, mixer = null, clips = {}, curClip = null, legs = [], arms = [], body, head;
 const solids = []; // { x1, x2, z1, z2, off }
 const doors = {};  // id -> { group, solid }
 const mats = {};   // id -> { ring, icon }
@@ -99,9 +105,40 @@ function makePanda() {
   // Bambupinne i handen
   const bam = new Group(); bam.position.set(0, -0.42, 0.08); arms[1].add(bam);
   add(new CylinderGeometry(0.035, 0.035, 0.6, 6), 0x52b788, 0, 0.05, 0, bam).rotation.x = 1.2;
-  const sh = new Mesh(new CircleGeometry(0.5, 20), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.18, depthWrite: false }));
-  sh.rotation.x = -Math.PI / 2; sh.position.y = 0.02; g.add(sh);
   return g;
+}
+function shadow() {
+  const sh = new Mesh(new CircleGeometry(0.5, 20), new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.18, depthWrite: false }));
+  sh.rotation.x = -Math.PI / 2; sh.position.y = 0.02; return sh;
+}
+function loadCustomPanda() {
+  new GLTFLoader().load(MODEL_URL, gltf => {
+    const m = gltf.scene;
+    // Skala till lagom höjd och ställ fötterna på golvet, mitt på pandans plats
+    const b = new Box3().setFromObject(m), size = b.getSize(new Vector3());
+    const k = MODEL_HEIGHT / (size.y || 1);
+    m.scale.setScalar(k);
+    const b2 = new Box3().setFromObject(m), c = b2.getCenter(new Vector3());
+    m.position.set(-c.x, -b2.min.y, -c.z);
+    custom = new Group(); custom.add(m); panda.add(custom);
+    shapes.visible = false;
+    if (gltf.animations.length) {
+      mixer = new AnimationMixer(m);
+      const find = re => gltf.animations.find(a => re.test(a.name));
+      clips.walk = find(/walk|run|gallop|trot/i);
+      clips.idle = find(/idle|stand|breath/i) || (clips.walk ? null : gltf.animations[0]);
+    }
+    console.info('Pandahuset: egen pandamodell inläst', gltf.animations.map(a => a.name));
+  }, undefined, () => { /* ingen modellfil: behåll pandan av former */ });
+}
+function playClip(name) {
+  if (!mixer || curClip === name) return;
+  const prev = curClip && clips[curClip] ? mixer.clipAction(clips[curClip]) : null;
+  curClip = name;
+  const clip = clips[name];
+  if (!clip) { if (prev) prev.fadeOut(0.2); return; }
+  const a = mixer.clipAction(clip); a.setLoop(LoopRepeat, Infinity); a.reset().fadeIn(0.2).play();
+  if (prev) prev.fadeOut(0.2);
 }
 
 // ---------- Rum och inredning ----------
@@ -243,7 +280,8 @@ function build() {
     doors[r.id] = { group: dg, solid };
   });
 
-  panda = makePanda(); root.add(panda);
+  panda = new Group(); shapes = makePanda(); panda.add(shapes, shadow()); root.add(panda);
+  loadCustomPanda();
   camera = new PerspectiveCamera(50, 1, 0.5, 80);
 }
 
@@ -362,6 +400,13 @@ function step(dt, t) {
   body.position.y = 0.68 + Math.abs(Math.sin(walkT)) * 0.06 * k + Math.sin(t * 2) * 0.01;
   head.position.y = 1.3 + Math.abs(Math.sin(walkT)) * 0.05 * k + Math.sin(t * 2) * 0.015;
   head.rotation.z = Math.sin(t * 1.3) * 0.06 * (1 - k);
+  if (custom) {
+    if (mixer) { playClip(k > 0.2 ? 'walk' : 'idle'); mixer.update(dt); }
+    // Utan gånganimation vaggar modellen lite när den går
+    const wob = mixer && clips.walk ? 0 : 1;
+    custom.rotation.z = Math.sin(walkT) * 0.12 * k * wob;
+    custom.position.y = Math.abs(Math.sin(walkT)) * 0.08 * k * wob + Math.sin(t * 2) * 0.01;
+  }
   // Mattor och ikoner gungar
   ROOMS.forEach(r => { const m = mats[r.id]; m.icon.position.y = 1.7 + Math.sin(t * 2 + r.id) * 0.12; m.icon.visible = House.isOpen(r.id); });
   // Kamera följer mjukt
