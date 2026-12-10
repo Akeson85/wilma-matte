@@ -8,7 +8,7 @@ import { solids, fades, merge, sprite } from './house/kit.js';
 import { buildWorld, buildUpstairs, UP_Y, ROOMS, DOORS, START, interactives, cards, roomBits, swing, tramp, sandbox, pond, butterflies, bakery, openables, bunnies, slide, YARD } from './house/world.js';
 import { sfx, unlockAudio, soundOn, setSound } from './house/sfx.js';
 import { PRIZES, makePrize, placeable, animatePrizes } from './house/prizes.js';
-import { initFamily, addMember, updateFamily, members, setName, KINDS } from './house/family.js';
+import { initFamily, addMember, updateFamily, members, setName, KINDS, animateAvatar } from './house/family.js';
 import { createPanda, animatePanda, wave, outfitParent, onOutfitChange, sit, carry, hipHeight } from './house/panda.js';
 import { CLOTHES, SLOT_NAME, buildCloth, animateClothes } from './house/clothes.js';
 import { B as kB, C as kC, S as kS } from './house/kit.js';
@@ -136,7 +136,7 @@ function makeHud(box) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
   box.appendChild(renderer.domElement);
   hud = document.createElement('div'); hud.className = 'hud';
-  hud.innerHTML = `<div class="htop"><button class="btn hmenu">📋 Meny</button><span class="pill hbam"></span><button class="pill hmed"></button><button class="pill hcards"></button><button class="pill hshopb">🏪 Affär</button><button class="pill hcam">🎥</button><button class="pill hsound"></button></div>
+  hud.innerHTML = `<div class="htop"><button class="btn hmenu">📋 Meny</button><span class="pill hbam"></span><button class="pill hmed"></button><button class="pill hcards"></button><button class="pill hshopb">🏪 Affär</button><button class="pill hcam">🎥</button><button class="pill hback" hidden>🐼 Bli pandan igen</button><button class="pill hsound"></button></div>
     <div class="hplace" hidden><button class="btn hrot">↻ Vrid</button><button class="btn primary hok">✓ Ställ här</button><button class="btn hno">✕ Avbryt</button></div>
     <div class="hover" hidden></div>
     <div class="hcard" hidden></div><div class="htoast" hidden></div>
@@ -155,6 +155,7 @@ function makeHud(box) {
   hud.querySelector('.hok').onclick = confirmPlace;
   hud.querySelector('.hno').onclick = cancelPlace;
   hud.querySelector('.hjump').onclick = jump;
+  hud.querySelector('.hback').onclick = () => swapBack(true);
   hud.querySelector('.hgrab').onclick = grabOrDrop;
   hud.querySelector('.hmed').onclick = () => { const nx = PRIZES.find(p => !won(p.n)); showToast((nx ? `🏅 Du har ${House.medals()} medaljer. Vid ${nx.n} medaljer vinner du: ${nx.icon} ${nx.name}!` : '🏅 Du har vunnit allt! Superbra!') + (upOpen() ? '' : ` Vid ${UP_NEED} medaljer får du en övervåning! 🏠`), 6000); };
   hud.querySelector('.hcards').onclick = () => showToast(`🃏 Det finns 10 sifferkort gömda i huset. Du har hittat ${found().length ? found().slice().sort((a, b) => a - b).join(', ') : 'inga än'}. Några ligger i rummen som är låsta!`, 6000);
@@ -263,6 +264,12 @@ function nearby() {
   return nearbyItems();
 }
 function nearbyItems() {
+  // Familjemedlem i närheten: byt karaktär
+  if (!plc && !level && !carried) for (const m of members) {
+    if (m.played || !m.body) continue;
+    if (Math.hypot(pos.x - m.x, pos.z - m.z) < 1.6) return setCard('fam' + m.kind, `<span class="hic">🔄</span><div><b>${m.name}</b><p>Vill du vara ${m.name} en stund?</p></div><button class="btn primary big">Byt till ${m.name}</button>`, () => swapTo(m));
+  }
+  if (!plc && playAs && !level && Math.hypot(pos.x - home.x, pos.z - home.z) < 1.6) return setCard('famback', `<span class="hic">🐼</span><div><b>Din panda</b><p>Vill du bli pandan igen?</p></div><button class="btn primary big">Bli pandan</button>`, () => swapBack(false));
   if (!plc) for (const it of items) {
     if (!it.g.visible || it.x === undefined || (it.lvl || 0) !== level) continue;
     const f = footprint(it, it.x, it.z, it.ry), cx = Math.max(f.x1, Math.min(pos.x, f.x2)), cz = Math.max(f.z1, Math.min(pos.z, f.z2));
@@ -516,6 +523,43 @@ function updateCarry() {
   else { const g = carried.item.g; g.position.set(pos.x + fx * 0.75, y + 0.35, pos.z + fz * 0.75); g.rotation.y = heading; g.scale.setScalar(0.7); }
 }
 
+// ---------- Byta karaktär: spela som en familjemedlem ----------
+let playAs = null; const home = { x: 0, z: 0, heading: 0 }; let avatar = null;
+function swapTo(m) {
+  if (act || plc || carried || !m.body) return;
+  if (playAs) releaseAvatar(pos.x, pos.z); // byt direkt från en annan familjemedlem
+  else { home.x = pos.x; home.z = pos.z; home.heading = heading; }
+  if (!avatar) { avatar = new Group(); root.add(avatar); }
+  playAs = m; m.played = true; m.holder.visible = false;
+  avatar.add(m.body); m.body.rotation.y = 0; avatar.position.set(m.x, 0, m.z);
+  pos.x = m.x; pos.z = m.z; heading = m.heading; speed = 0;
+  hud.querySelector('.hback').hidden = false; setCard(''); sfx.card(); burst(pos.x, 1, pos.z, 30);
+  showToast(`🔄 Nu är du ${m.name}! Gå tillbaka till pandan, eller tryck på 🐼 uppe till höger, för att byta tillbaka.`, 4500);
+}
+// Lämna familjemedlemmen där barnet står nu (en bit åt sidan)
+function releaseAvatar(x, z) {
+  const m = playAs; if (!m) return;
+  let mx = x, mz = z;
+  for (const [dx, dz] of [[0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9], [0.7, 0.7], [-0.7, -0.7]]) if (!hits(x + dx, z + dz, 0.35)) { mx = x + dx; mz = z + dz; break; }
+  m.holder.add(m.body); m.body.rotation.y = heading; m.body.position.y = 0;
+  m.x = mx; m.z = mz; m.heading = heading; m.target = null; m.wait = 2; m.near = true; m.played = false; m.holder.visible = true; m.holder.position.set(mx, 0, mz);
+  playAs = null;
+}
+function swapBack(here) {
+  if (!playAs || act) return;
+  const x = pos.x, z = pos.z; releaseAvatar(x, z);
+  if (here) { home.x = x; home.z = z; home.heading = heading; } // pandan kommer dit där du står
+  pos.x = home.x; pos.z = home.z; heading = home.heading;
+  hud.querySelector('.hback').hidden = true; setCard(''); sfx.card(); burst(pos.x, 1, pos.z, 30);
+}
+// I slutet av varje bildruta: flytta det barnet styr till avataren, och låt pandan stå kvar hemma
+function syncAvatar(dt, t, k) {
+  if (!playAs) return;
+  avatar.position.copy(panda.position); avatar.rotation.set(panda.rotation.x, heading, panda.rotation.z);
+  animateAvatar(playAs, t, k, walkT);
+  panda.position.set(home.x, level * UP_Y, home.z); panda.rotation.set(0, home.heading, 0);
+}
+
 // ---------- Rörelse ----------
 function hits(nx, nz, rad, lvl = level) {
   for (const s of solids) {
@@ -740,7 +784,7 @@ function step(dt, t) {
     const kind = act.kind; updateActivity(dt);
     if (!act) interactives.forEach(it => { if (it.kind === kind) { it.cool = 2.5; it.needLeave = true; } });
     const climbing = act && act.kind === 'stairs'; if (climbing) walkT += dt * 12;
-    wave(!!act && act.endT !== undefined); animatePanda(dt, t, climbing ? 1 : 0, walkT); updateConfetti(dt); updateNature(dt, t); updateMarkers(t); followCamera(dt); return;
+    wave(!!act && act.endT !== undefined); animatePanda(dt, t, playAs ? 0 : climbing ? 1 : 0, walkT); syncAvatar(dt, t, climbing ? 1 : 0); updateConfetti(dt); updateNature(dt, t); updateMarkers(t); followCamera(dt); return;
   }
   let ix = input.x, iz = input.z;
   if (keys.arrowleft || keys.a) ix = -1; if (keys.arrowright || keys.d) ix = 1;
@@ -778,7 +822,7 @@ function step(dt, t) {
   // Fotsteg och vinka när hon står still en stund
   if (k > 0.3) { const ph = Math.floor(walkT / Math.PI); if (ph !== stepPh) { stepPh = ph; sfx.step(); } idleT = 0; } else idleT += dt;
   wave(idleT > 7 && idleT % 9 < 2.2);
-  animatePanda(dt, t, k, walkT);
+  animatePanda(dt, t, playAs ? 0 : k, walkT);
 
   ROOMS.forEach(r => {
     const b = roomBits[r.id], ph = t * 3 + r.id;
@@ -794,7 +838,7 @@ function step(dt, t) {
     labels.forEach(l => { l.visible = !level && camera.position.distanceTo(l.position) > 4.5; });
   } else { labels.forEach(l => { l.visible = !level; }); ROOMS.forEach(r => { const b = roomBits[r.id]; if (b.icon.userData.hid) { b.icon.visible = House.isOpen(r.id); b.icon.userData.hid = false; } }); }
   updateInteractives(dt, t);
-  updateOpenables(dt); updateCarry();
+  updateOpenables(dt); updateCarry(); syncAvatar(dt, t, k);
   updateCards(dt, t);
   updateConfetti(dt); updateNature(dt, t); updateMarkers(t);
   animatePrizes(items, t);
@@ -888,5 +932,5 @@ export function show(box) {
   setTimeout(checkNewPrizes, 600);
   if (!running) { running = true; last = performance.now(); raf = requestAnimationFrame(loop); }
 }
-export const debug = { openables, get camera() { return camera; }, get carried() { return carried; }, pos, input, keys, camOff: null, noAdapt: false, perf, solids, interactives, items, members, startPlace, confirmPlace, openShop, get plc() { return plc; }, get level() { return level; }, setLevel, openWardrobe, applyOutfit, get act() { return act; } };
+export const debug = { openables, get camera() { return camera; }, get carried() { return carried; }, pos, input, keys, camOff: null, noAdapt: false, perf, solids, interactives, items, members, startPlace, confirmPlace, openShop, get plc() { return plc; }, get level() { return level; }, setLevel, openWardrobe, applyOutfit, get act() { return act; }, get playAs() { return playAs; }, home };
 export function hide() { if (plc) cancelPlace(); running = false; cancelAnimationFrame(raf); input.x = input.z = 0; }
