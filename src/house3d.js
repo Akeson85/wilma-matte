@@ -2,14 +2,14 @@
 // Delar: house/kit.js (byggklossar), house/world.js (villan, möbler, saker att leka med), house/panda.js (pandan).
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Color, HemisphereLight, DirectionalLight, Group, SRGBColorSpace, PCFShadowMap,
-  Mesh, PlaneGeometry, MeshBasicMaterial, DoubleSide, Vector3
+  Mesh, PlaneGeometry, MeshBasicMaterial, DoubleSide, Vector3, Raycaster, Vector2
 } from 'three';
 import { solids, fades, merge, sprite } from './house/kit.js';
-import { buildWorld, buildUpstairs, UP_Y, ROOMS, DOORS, START, interactives, cards, roomBits, swing, tramp, sandbox, pond, butterflies, bakery } from './house/world.js';
+import { buildWorld, buildUpstairs, UP_Y, ROOMS, DOORS, START, interactives, cards, roomBits, swing, tramp, sandbox, pond, butterflies, bakery, openables, bunnies, slide, YARD } from './house/world.js';
 import { sfx, unlockAudio, soundOn, setSound } from './house/sfx.js';
 import { PRIZES, makePrize, placeable, animatePrizes } from './house/prizes.js';
 import { initFamily, addMember, updateFamily, members, setName, KINDS } from './house/family.js';
-import { createPanda, animatePanda, wave, outfitParent, onOutfitChange } from './house/panda.js';
+import { createPanda, animatePanda, wave, outfitParent, onOutfitChange, sit, carry, hipHeight } from './house/panda.js';
 import { CLOTHES, SLOT_NAME, buildCloth, animateClothes } from './house/clothes.js';
 import { B as kB, C as kC, S as kS } from './house/kit.js';
 
@@ -140,6 +140,7 @@ function makeHud(box) {
     <div class="hplace" hidden><button class="btn hrot">↻ Vrid</button><button class="btn primary hok">✓ Ställ här</button><button class="btn hno">✕ Avbryt</button></div>
     <div class="hover" hidden></div>
     <div class="hcard" hidden></div><div class="htoast" hidden></div>
+    <div class="hact"><button class="hbtn hgrab" hidden></button><button class="hbtn hjump" aria-label="Hoppa">🦘<span>Hoppa</span></button></div>
     <div class="joy" hidden><div class="knob"></div></div>`;
   box.appendChild(hud);
   card = hud.querySelector('.hcard'); toast = hud.querySelector('.htoast'); over = hud.querySelector('.hover');
@@ -153,6 +154,8 @@ function makeHud(box) {
   hud.querySelector('.hrot').onclick = () => { if (plc) { plc.ry = (plc.ry + Math.PI / 2) % (Math.PI * 2); sfx.pop(); } };
   hud.querySelector('.hok').onclick = confirmPlace;
   hud.querySelector('.hno').onclick = cancelPlace;
+  hud.querySelector('.hjump').onclick = jump;
+  hud.querySelector('.hgrab').onclick = grabOrDrop;
   hud.querySelector('.hmed').onclick = () => { const nx = PRIZES.find(p => !won(p.n)); showToast((nx ? `🏅 Du har ${House.medals()} medaljer. Vid ${nx.n} medaljer vinner du: ${nx.icon} ${nx.name}!` : '🏅 Du har vunnit allt! Superbra!') + (upOpen() ? '' : ` Vid ${UP_NEED} medaljer får du en övervåning! 🏠`), 6000); };
   hud.querySelector('.hcards').onclick = () => showToast(`🃏 Det finns 10 sifferkort gömda i huset. Du har hittat ${found().length ? found().slice().sort((a, b) => a - b).join(', ') : 'inga än'}. Några ligger i rummen som är låsta!`, 6000);
 
@@ -160,15 +163,19 @@ function makeHud(box) {
   let pid = null, ox = 0, oy = 0;
   const cv = renderer.domElement;
   cv.style.touchAction = 'none';
-  cv.onpointerdown = e => { unlockAudio(); pid = e.pointerId; ox = e.clientX; oy = e.clientY; cv.setPointerCapture(pid); joy.hidden = false; joy.style.left = ox + 'px'; joy.style.top = oy + 'px'; knob.style.transform = ''; };
+  let downT = 0, moved = 0;
+  cv.onpointerdown = e => { unlockAudio(); downT = performance.now(); moved = 0; pid = e.pointerId; ox = e.clientX; oy = e.clientY; cv.setPointerCapture(pid); joy.hidden = false; joy.style.left = ox + 'px'; joy.style.top = oy + 'px'; knob.style.transform = ''; };
   cv.onpointermove = e => {
     if (e.pointerId !== pid) return;
-    let dx = e.clientX - ox, dy = e.clientY - oy; const d = Math.hypot(dx, dy);
+    let dx = e.clientX - ox, dy = e.clientY - oy; const d = Math.hypot(dx, dy); moved = Math.max(moved, d);
     if (d > R) { dx *= R / d; dy *= R / d; }
     knob.style.transform = `translate(${dx}px,${dy}px)`;
     input.x = dx / R; input.z = dy / R;
   };
-  cv.onpointerup = cv.onpointercancel = e => { if (e.pointerId !== pid) return; pid = null; input.x = input.z = 0; joy.hidden = true; };
+  cv.onpointerup = cv.onpointercancel = e => {
+    if (e.pointerId !== pid) return; pid = null; input.x = input.z = 0; joy.hidden = true;
+    if (e.type === 'pointerup' && moved < 14 && performance.now() - downT < 400) tapAt(e.clientX, e.clientY); // ett kort tryck = öppna/stäng
+  };
 }
 window.addEventListener('keydown', e => { keys[e.key.toLowerCase()] = true; });
 window.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
@@ -186,7 +193,7 @@ function setCard(key, html, onBtn) {
   const b = card.querySelector('button'); if (b) b.onclick = onBtn;
 }
 const MED = ['🥉', '🥈', '🥇'];
-const PLAY = { swing: 1, tramp: 1, sand: 1, fish: 1, bake: 1, wardrobe: 1 };
+const PLAY = { swing: 1, tramp: 1, sand: 1, fish: 1, bake: 1, wardrobe: 1, slide: 1 };
 const confetti = [];
 function burst(x, y, z, n = 50) {
   let k = 0;
@@ -209,6 +216,19 @@ function updateNature(dt, t) {
     b.obj.rotation.y = Math.atan2(x - b.obj.position.x, z - b.obj.position.z) + Math.PI / 2;
     b.obj.position.set(x, 0.9 + Math.sin(k * 3) * 0.3, z);
     const fl = Math.sin(t * 22 + b.ph) * 0.9; b.w1.rotation.z = fl; b.w2.rotation.z = -fl;
+  }
+  // Kaniner: skuttar mot en ny plats nära hemmet, vilar, och flyr lite när pandan kommer nära
+  for (const b of bunnies) {
+    b.t -= dt;
+    const dp = Math.hypot(pos.x - b.x, pos.z - b.z);
+    if (b.t <= 0 || (dp < 2 && !b.flee)) {
+      const a = dp < 2 ? Math.atan2(b.x - pos.x, b.z - pos.z) + (Math.random() - 0.5) : Math.random() * Math.PI * 2, r = dp < 2 ? 2.5 : 1 + Math.random() * 2.5;
+      b.tx = Math.max(b.hx - 5, Math.min(b.hx + 5, b.x + Math.sin(a) * r)); b.tz = Math.max(b.hz - 5, Math.min(b.hz + 5, b.z + Math.cos(a) * r)); b.t = 2 + Math.random() * 3; b.flee = dp < 2;
+    }
+    const dx = b.tx - b.x, dz = b.tz - b.z, d = Math.hypot(dx, dz);
+    if (d > 0.05) { const sp = b.flee ? 3 : 1.4; b.x += dx / d * Math.min(d, sp * dt); b.z += dz / d * Math.min(d, sp * dt); b.hop += dt * (b.flee ? 12 : 9); b.obj.rotation.y = Math.atan2(dx, dz); }
+    else { b.hop = 0; b.flee = false; }
+    b.obj.position.set(b.x, Math.abs(Math.sin(b.hop)) * 0.22, b.z);
   }
   const feeding = act && act.kind === 'fish';
   for (const f of pond.fish) {
@@ -265,7 +285,7 @@ function getItem(n) {
   return it;
 }
 function putItem(it, x, z, ry, lvl = 0) {
-  Object.assign(it, { x, z, ry, lvl }); it.g.position.set(x, lvl * UP_Y, z); it.g.rotation.y = ry; it.g.visible = true;
+  Object.assign(it, { x, z, ry, lvl }); it.g.position.set(x, lvl * UP_Y, z); it.g.rotation.y = ry; it.g.visible = true; it.g.scale.setScalar(1);
   if (it.s) { const i = solids.indexOf(it.s); if (i >= 0) solids.splice(i, 1); it.s = null; }
   if (it.block) { it.s = footprint(it, x, z, ry); it.s.lvl = lvl; solids.push(it.s); }
   it.g.visible = lvl === level || lvl === 0;
@@ -370,7 +390,7 @@ function hitsSolid(f) {
 }
 function placeOk(x, z) {
   const f = footprint(plc.it, x, z, plc.ry);
-  if (level ? (f.x1 < 0.2 || f.x2 > 31.8 || f.z1 < -11.8 || f.z2 > 11.8) : (f.x1 < -6.2 || f.x2 > 38.2 || f.z1 < -18.5 || f.z2 > 19.2)) return false;
+  if (level ? (f.x1 < 0.2 || f.x2 > 31.8 || f.z1 < -11.8 || f.z2 > 11.8) : (f.x1 < YARD.x1 + 0.3 || f.x2 > YARD.x2 - 0.3 || f.z1 < YARD.z1 + 0.3 || f.z2 > YARD.z2 - 0.3)) return false;
   for (const s of solids) if (!s.off && (s.lvl || 0) === level && f.x1 < s.x2 && f.x2 > s.x1 && f.z1 < s.z2 && f.z2 > s.z1) return false;
   if (!level) for (const r of ROOMS) { const cx = Math.max(f.x1, Math.min(r.mat[0], f.x2)), cz = Math.max(f.z1, Math.min(r.mat[1], f.z2)); if (Math.hypot(cx - r.mat[0], cz - r.mat[1]) < 1.1) return false; }
   if (!level) for (const d of DOORS) { const cx = Math.max(f.x1, Math.min(d.x, f.x2)), cz = Math.max(f.z1, Math.min(d.z, f.z2)); if (Math.hypot(cx - d.x, cz - d.z) < 1.2) return false; }
@@ -421,6 +441,81 @@ function openWardrobe() {
 }
 function endPlace() { plc = null; if (plcMark) plcMark.visible = false; hud.querySelector('.hplace').hidden = true; }
 
+// ---------- Trycka på saker: lådor och dörrar ----------
+const ray = new Raycaster(), ndc = new Vector2();
+let openMeshes = null;
+function tapAt(cx, cy) {
+  if (plc || act || !over.hidden) return;
+  const r = renderer.domElement.getBoundingClientRect();
+  ndc.set(((cx - r.left) / r.width) * 2 - 1, -((cy - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  if (!openMeshes) { openMeshes = []; openables.forEach(o => o.pivot.traverse(m => { if (m.isMesh) openMeshes.push(m); })); }
+  const hit = ray.intersectObjects(openMeshes.filter(m => (m.userData.openable.lvl || 0) === level), false)[0];
+  if (!hit) return;
+  const op = hit.object.userData.openable;
+  if (Math.hypot(pos.x - op.x, pos.z - op.z) > 3.2) { showToast('🐾 Gå lite närmare så kan du öppna den!', 2200); return; }
+  op.want = op.want ? 0 : 1; sfx.pop();
+  if (op.want && op.msg) showToast(op.msg, 4500);
+}
+function updateOpenables(dt) {
+  for (const op of openables) {
+    if (op.want && Math.hypot(pos.x - op.x, pos.z - op.z) > 6) op.want = 0; // stängs när pandan går därifrån
+    if (Math.abs(op.open - op.want) < 0.001) continue;
+    op.open += (op.want - op.open) * Math.min(1, dt * 6); if (Math.abs(op.open - op.want) < 0.002) op.open = op.want;
+    if (op.z0 === undefined) op.z0 = op.pivot.position.z;
+    if (op.kind === 'door') op.pivot.rotation.y = op.amt * op.open; else op.pivot.position.z = op.z0 + op.amt * op.open;
+  }
+}
+// ---------- Hoppa ----------
+let jumpT = 0;
+function jump() { if (act || plc || jumpT > 0) return; jumpT = 0.001; sfx.boing(); }
+// ---------- Ta upp och bära ----------
+let carried = null; // { ball } eller { item }
+const ballIt = () => interactives.find(i => i.kind === 'ball');
+function grabTarget() {
+  if (act || plc) return null;
+  const b = ballIt();
+  if (b && !level && Math.hypot(pos.x - b.x, pos.z - b.z) < 1.2) return { ball: b, icon: '⚽', name: 'bollen' };
+  for (const it of items) {
+    if (!it.g.visible || it.x === undefined || (it.lvl || 0) !== level || Math.max(it.w, it.d) > 1.1) continue;
+    const f = footprint(it, it.x, it.z, it.ry), cx = Math.max(f.x1, Math.min(pos.x, f.x2)), cz = Math.max(f.z1, Math.min(pos.z, f.z2));
+    if (Math.hypot(cx - pos.x, cz - pos.z) < 0.9) { const p = PRIZES.find(q => q.n === it.n); return { item: it, icon: p.icon, name: p.name.toLowerCase() }; }
+  }
+  return null;
+}
+function grabOrDrop() {
+  if (carried) return drop();
+  const g = grabTarget(); if (!g) return;
+  carried = g; carry(true); sfx.pop();
+  if (g.ball) { g.ball.vx = g.ball.vz = 0; g.ball.carried = true; }
+  else { takeItem(g.item); g.item.g.visible = true; g.item.x = undefined; }
+  showToast(`✋ Du bär ${g.name}. Tryck på Släpp där du vill lägga den.`, 3000);
+}
+function drop() {
+  const c = carried, fx = Math.sin(heading), fz = Math.cos(heading);
+  if (c.ball) {
+    let d = 0.9; while (d > 0.3 && hits(pos.x + fx * d, pos.z + fz * d, 0.3, 0)) d -= 0.1;
+    c.ball.x = pos.x + fx * d; c.ball.z = pos.z + fz * d; c.ball.carried = false; c.ball.obj.position.set(c.ball.x, 0.28, c.ball.z);
+  } else {
+    const it = c.item, ry = Math.round(heading / (Math.PI / 2)) * (Math.PI / 2);
+    plc = { it, ry }; const sp = placeSpot(), ok = placeOk(sp.x, sp.z); plc = null;
+    if (!ok) { showToast('🙈 Här får den inte plats. Gå lite till och försök igen!', 2200); return; }
+    putItem(it, sp.x, sp.z, ry, level);
+    Store.s.placed = placedList().filter(p => p.n !== it.n).concat([{ n: it.n, x: +sp.x.toFixed(2), z: +sp.z.toFixed(2), ry, f: level }]); Store.save();
+    burst(sp.x, 1 + level * UP_Y, sp.z, 15);
+  }
+  carried = null; carry(false); sfx.card();
+}
+function updateCarry() {
+  const gb = hud.querySelector('.hgrab'), tgt = carried ? null : grabTarget();
+  const html = carried ? `⬇️<span>Släpp</span>` : tgt ? `✋<span>Ta upp</span>` : '';
+  if (gb.dataset.h !== html) { gb.dataset.h = html; gb.innerHTML = html; gb.hidden = !html; }
+  if (!carried) return;
+  const fx = Math.sin(heading), fz = Math.cos(heading), y = panda.position.y;
+  if (carried.ball) carried.ball.obj.position.set(pos.x + fx * 0.62, y + 0.95, pos.z + fz * 0.62);
+  else { const g = carried.item.g; g.position.set(pos.x + fx * 0.75, y + 0.35, pos.z + fz * 0.75); g.rotation.y = heading; g.scale.setScalar(0.7); }
+}
+
 // ---------- Rörelse ----------
 function hits(nx, nz, rad, lvl = level) {
   for (const s of solids) {
@@ -440,6 +535,7 @@ const ACT = {
   tramp: { step: 10, goal: 100, intro: '🤸 Studsa! Vi räknar tiotal för varje hopp…', done: 'Tio hopp, tio tiotal: 100! 🎉' },
   sand: { step: 5, goal: 50, intro: '🏰 Vi bygger ett sandslott! Varje spade är 5 skopor sand. Räkna i 5-steg…', done: '10 spadar med 5 skopor = 50! Slottet är klart! 🎉' },
   bake: { step: 4, goal: 20, intro: '🧁 Vi bakar muffins! Varje plåt har 4 muffins. Räkna i 4-steg…', done: '5 plåtar med 4 muffins = 20 muffins! Mums! 🎉' },
+  slide: { step: -1, goal: 0, intro: '🛝 Upp på rutschkanan! När vi åker ner räknar vi baklänges från 10…', done: '0! Wiii! Du räknade baklänges från 10 🎉' },
   fish: { step: 3, goal: 30, intro: '🐟 Mata fiskarna! Varje gång slänger vi 3 korn. Räkna i 3-steg…', done: '10 gånger 3 korn = 30 korn! Fiskarna är mätta 🎉' },
 };
 function startActivity(kind) {
@@ -478,9 +574,24 @@ function updateStairs(dt) {
   if (!act.up && y < 1.6 && level === 1) setLevel(0);
   if (act.t >= P[P.length - 1][3]) act = null;
 }
+// Rutschkanan: klättra upp (1,2 s), åk ner medan siffrorna räknas 10, 9 … 0
+function updateSlide(dt) {
+  const X = slide.x, Z = slide.z, t = act.t;
+  let x, y, z = Z;
+  if (t < 1.3) { const f = t / 1.3; x = X - 1.6 + f * 0.95; y = f * 1.72; heading = Math.PI / 2; }
+  else if (t < 3.4) {
+    const f = Math.min(1, (t - 1.3) / 1.9), e = f * f * (3 - 2 * f); x = X - 0.55 + e * 2.65; y = 1.72 - e * 1.48;
+    const n = 10 - Math.min(10, Math.floor((t - 1.3) / 0.19));
+    if (n !== act.last) { act.last = n; bigToast(n, n === 0 ? ACT.slide.done : ''); sfx.count(10 - n); if (n === 0) { sfx.win(); burst(x, 1, z, 40); } }
+  } else { x = X + 2.1; y = 0.24 - Math.min(0.24, (t - 3.4) * 1.2); }
+  pos.x = x; pos.z = z; panda.position.set(x, y, z); panda.rotation.set(0, heading, 0);
+  if (t > 3.4) sit(false); else if (t > 1.3) sit(true);
+  if (t > 4.2) { sit(false); act = null; hop = 0.001; idleT = 0; pos.x = X + 2.6; }
+}
 function updateActivity(dt) {
   if (act.kind === 'stairs') return updateStairs(dt);
   act.t += dt;
+  if (act.kind === 'slide') return updateSlide(dt);
   const A = ACT[act.kind], end = act.n >= A.goal;
   if (act.kind === 'swing') {
     const P = 1.5, ramp = Math.min(1, act.t / 1.5);
@@ -488,10 +599,12 @@ function updateActivity(dt) {
     swing.seat.rotation.x = -a; // rotation kring x flyttar sitsen mot -z, därför minus
     const sy = swing.pivotY - Math.cos(a) * swing.len, sz = swing.z + Math.sin(a) * swing.len;
     pos.x = swing.x; pos.z = sz; heading = 0;
-    panda.position.set(pos.x, sy - 0.72, pos.z); panda.rotation.y = heading;
+    // Pandan sitter på sitsen: rumpan på brädan och benen rakt fram, och lutar med gungan
+    if (!act.hip) { sit(true); animatePanda(0, 0, 0, 0); act.hip = hipHeight(); }
+    panda.position.set(pos.x, sy + 0.04 - act.hip * Math.cos(a * 0.8), pos.z + act.hip * Math.sin(a * 0.8)); panda.rotation.set(-a * 0.8, heading, 0);
     const c = Math.floor(act.t / P);
     if (!end && c > act.cycle && act.t > 1.5) { act.cycle = c; sfx.whoosh(); countUp(); }
-    if (end && act.t - act.endT > 1.4) { swing.seat.rotation.x = 0; endActivity(swing.z + 2.0); }
+    if (end && act.t - act.endT > 1.4) { swing.seat.rotation.x = 0; sit(false); panda.rotation.set(0, 0, 0); endActivity(swing.z + 2.0); }
     return;
   }
   if (act.kind === 'tramp') {
@@ -547,6 +660,7 @@ function updateActivity(dt) {
 
 // ---------- Saker att leka med ----------
 function trigger(it) {
+  if (carried && (PLAY[it.kind] || it.kind === 'stairs')) { it.needLeave = true; showToast('✋ Släpp det du bär först, så kan du leka här!', 2500); return; }
   it.cool = 3.5; it.t = 0; hop = 0.001;
   if (!PLAY[it.kind] && it.kind !== 'stairs') sfx.pop();
   const o = it.obj;
@@ -558,7 +672,7 @@ function trigger(it) {
     case 'bounce': hopsLeft = 3; showToast(it.msg, 3500); break;
     case 'stairs': if (it.up && !upOpen()) { it.needLeave = true; break; } act = { kind: 'stairs', t: 0, up: it.up, x0: pos.x, z0: pos.z }; setCard(''); break;
     case 'wardrobe': it.needLeave = true; if (!plc) openWardrobe(); break;
-    case 'swing': case 'tramp': case 'sand': case 'fish': case 'bake': it.cool = 1e9; startActivity(it.kind); break;
+    case 'swing': case 'tramp': case 'sand': case 'fish': case 'bake': case 'slide': it.cool = 1e9; startActivity(it.kind); break;
     default: if (it.msg) showToast(it.msg, 4000);
   }
 }
@@ -568,6 +682,7 @@ function updateInteractives(dt, t) {
     it.cool -= dt; it.t += dt;
     const d = (it.lvl || 0) === level ? Math.hypot(pos.x - it.x, pos.z - it.z) : 1e9;
     if (it.kind === 'ball') {
+      if (it.carried) continue;
       if (d < it.r && speed > 0.5) { const nx = (it.x - pos.x) / (d || 1), nz = (it.z - pos.z) / (d || 1); it.vx = nx * (speed + 1.5); it.vz = nz * (speed + 1.5); }
       const v = Math.hypot(it.vx, it.vz);
       if (v > 0.01) {
@@ -654,7 +769,9 @@ function step(dt, t) {
     else if (!hits(pos.x - 0.05, pos.z + vz, RAD)) { pos.z += vz; pos.x -= 0.05; }
   }
   if (hop > 0) { hop += dt; if (hop > 0.45) { hop = 0; if (hopsLeft > 1) { hopsLeft--; hop = 0.001; } else hopsLeft = 0; } }
-  panda.position.set(pos.x, (hop > 0 ? Math.sin(hop / 0.45 * Math.PI) * 0.35 : 0) + level * UP_Y, pos.z);
+  if (jumpT > 0) { jumpT += dt; if (jumpT > 0.6) jumpT = 0; }
+  const jy = jumpT > 0 ? Math.sin(jumpT / 0.6 * Math.PI) * 0.9 : 0;
+  panda.position.set(pos.x, Math.max(hop > 0 ? Math.sin(hop / 0.45 * Math.PI) * 0.35 : 0, jy) + level * UP_Y, pos.z);
   panda.rotation.y = heading;
   const k = Math.min(1, speed / 3.8);
   walkT += dt * (4 + speed * 2.6);
@@ -677,6 +794,7 @@ function step(dt, t) {
     labels.forEach(l => { l.visible = !level && camera.position.distanceTo(l.position) > 4.5; });
   } else { labels.forEach(l => { l.visible = !level; }); ROOMS.forEach(r => { const b = roomBits[r.id]; if (b.icon.userData.hid) { b.icon.visible = House.isOpen(r.id); b.icon.userData.hid = false; } }); }
   updateInteractives(dt, t);
+  updateOpenables(dt); updateCarry();
   updateCards(dt, t);
   updateConfetti(dt); updateNature(dt, t); updateMarkers(t);
   animatePrizes(items, t);
@@ -705,12 +823,18 @@ function followCamera(dt) {
     // Kameran bakom pandan, men aldrig inne i en vägg
     let dist = 3.4; const bx = -Math.sin(heading), bz = -Math.cos(heading);
     for (let d = 0.4; d <= 3.4; d += 0.2) if (hits(pos.x + bx * d, pos.z + bz * d, 0.12)) { dist = Math.max(0.6, d - 0.3); break; }
-    camV.set(pos.x + bx * dist, 1.5 + dist * 0.28 + level * UP_Y, pos.z + bz * dist);
+    // Nära en vägg: lyft kameran över huvudet och titta ner, så att den aldrig hamnar inne i pandan
+    const close = Math.max(0, 1.6 - dist) / 1.0;
+    camV.set(pos.x + bx * dist, 1.5 + dist * 0.28 + close * 1.9 + level * UP_Y, pos.z + bz * dist);
     camera.position.lerp(camV, Math.min(1, dt * 6));
-    camera.lookAt(pos.x - bx * 1.6, 1.0 + level * UP_Y, pos.z - bz * 1.6);
+    camera.lookAt(pos.x - bx * (1.6 - close * 0.6), 1.0 - close * 0.5 + level * UP_Y, pos.z - bz * (1.6 - close * 0.6));
+    // Är kameran ändå inne i pandan: göm pandan en stund i stället för att visa huvudet inifrån
+    const hx = camera.position.x - pos.x, hz = camera.position.z - pos.z, hy = camera.position.y - (panda.position.y + 1.4);
+    panda.visible = Math.hypot(hx, hz, hy * 0.8) > 0.85;
     sun.position.set(pos.x - 6, 15, pos.z + 5); sun.target.position.set(pos.x, 0, pos.z - 1);
     return;
   }
+  panda.visible = true;
   const portrait = camera.aspect < 1;
   const off = debug.camOff || (portrait ? [0, 14.5, 9.8] : [0, 9.2, 6.6]);
   const f = Math.min(1, dt * 4);
@@ -764,5 +888,5 @@ export function show(box) {
   setTimeout(checkNewPrizes, 600);
   if (!running) { running = true; last = performance.now(); raf = requestAnimationFrame(loop); }
 }
-export const debug = { pos, input, keys, camOff: null, noAdapt: false, perf, solids, interactives, items, members, startPlace, confirmPlace, openShop, get plc() { return plc; }, get level() { return level; }, setLevel, openWardrobe, applyOutfit, get act() { return act; } };
+export const debug = { openables, get camera() { return camera; }, get carried() { return carried; }, pos, input, keys, camOff: null, noAdapt: false, perf, solids, interactives, items, members, startPlace, confirmPlace, openShop, get plc() { return plc; }, get level() { return level; }, setLevel, openWardrobe, applyOutfit, get act() { return act; } };
 export function hide() { if (plc) cancelPlace(); running = false; cancelAnimationFrame(raf); input.x = input.z = 0; }

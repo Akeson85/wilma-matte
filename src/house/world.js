@@ -1,5 +1,5 @@
 // Pandahuset: planlösning som en svensk villa, möbler, trädgård, saker att leka med och sifferkort att hitta.
-import { Group, MeshLambertMaterial, MeshBasicMaterial, DoubleSide, RingGeometry, BoxGeometry, CylinderGeometry, ConeGeometry, TorusGeometry, SphereGeometry, PlaneGeometry, Color } from 'three';
+import { Group, MeshLambertMaterial, MeshBasicMaterial, DoubleSide, RingGeometry, BoxGeometry, CylinderGeometry, ConeGeometry, TorusGeometry, SphereGeometry, PlaneGeometry, Color, Vector3 } from 'three';
 import { M, TM, B, C, S, mesh, place, floor, solid, solids, fades, setBucket, staging, sprite, rnd } from './kit.js';
 
 export const WALL_H = 2.6, DOOR_H = 2.05, T = 0.2;
@@ -78,6 +78,29 @@ function wall(x1, z1, x2, z2, { gaps = [], wins = [], outer = false, frontDoor =
 
 // Höga möbler vid en vägg som kan bli genomskinlig följer med väggen
 function inWallBucket(key, fn) { setBucket(key); fn(); setBucket('static'); }
+
+// ---------- Dörrar och lådor som går att öppna (tryck på dem) ----------
+// kind 'door': vrids kring gångjärnet (px,py,pz) med amt radianer. kind 'drawer': dras ut amt meter framåt.
+export const openables = [];
+const _ov = new Vector3();
+function opener(g, o) {
+  const pg = new Group(); pg.position.copy(g.position); pg.rotation.copy(g.rotation); root.add(pg);
+  const pv = new Group(); pv.position.set(o.px, o.py, o.pz); pg.add(pv);
+  o.build(pv);
+  pg.updateMatrixWorld(true); pg.localToWorld(_ov.set(o.px, o.py, o.pz));
+  const op = { pivot: pv, kind: o.kind, amt: o.amt, open: 0, want: 0, x: _ov.x, z: _ov.z, msg: o.msg, lvl: floorTag ? 1 : 0 };
+  pv.traverse(m => { if (m.isMesh) m.userData.openable = op; });
+  openables.push(op); return op;
+}
+// Skåplucka med mörkt skåp bakom. hinge: +1 = gångjärn till höger
+function cabDoor(g, x, y, z, w, h, color, hinge, msg) {
+  B(g, w - 0.04, h - 0.04, 0.01, 0x3b2f2a, x, y + 0.02, z - 0.006); // mörkt inuti
+  return opener(g, { kind: 'door', px: x + hinge * w / 2, py: y, pz: z, amt: hinge * 1.9, msg, build: pv => {
+    B(pv, w, h, 0.02, color, -hinge * w / 2, 0, 0.01); B(pv, 0.03, 0.2, 0.03, 0xaaaaaa, -hinge * (w - 0.08), h / 2 - 0.1, 0.035);
+  } });
+}
+const CAB_MSG = ['🍽️ Tallrikar! 3 i ena högen och 3 i andra: 3 + 3 = 6.', '🥫 Burkar i 2 rader med 4 i varje: 4 + 4 = 8.', '🥣 5 skålar och 5 till: 5 + 5 = 10.', '🫖 En tekanna och 4 koppar. 4 + 1 = 5 saker.', '🍝 Pasta! 2 paket med 10 bitar… nej, med många bitar!', '🧂 Salt och peppar, ett par = 2.', '🥄 10 skedar ligger i rad. Räkna i 2-steg: 2, 4, 6, 8, 10!'];
+const pickMsg = (arr, i) => arr[i % arr.length];
 
 // ---------- Små möbler ----------
 const PAL = [0xe76f51, 0xf4a261, 0xe9c46a, 0x2a9d8f, 0x264653, 0x8ecae6, 0xffafcc, 0x95d5b2];
@@ -171,8 +194,9 @@ function kitchenRun(x1, x2, z, side) { // bänk längs vägg; side = riktning ut
   place(cx, z + side * d / 2, side > 0 ? 0 : Math.PI, w, d, g => {
     B(g, w, 0.86, d - 0.04, 0xfdfcfa, 0, 0, -0.02);
     B(g, w, 0.05, d, 0x3d405b, 0, 0.86, 0);
-    for (let u = -w / 2 + 0.3; u < w / 2; u += 0.6) { B(g, 0.56, 0.7, 0.02, 0xf2efe9, u, 0.1, d / 2 - 0.02); B(g, 0.2, 0.025, 0.03, 0xaaaaaa, u, 0.72, d / 2); }
   });
+  const kg = place(cx, z + side * d / 2, side > 0 ? 0 : Math.PI, 0, 0, () => {});
+  let i = 0; for (let u = -w / 2 + 0.3; u < w / 2; u += 0.6, i++) cabDoor(kg, u, 0.1, d / 2 - 0.01, 0.56, 0.7, 0xf2efe9, i % 2 ? 1 : -1, pickMsg(CAB_MSG, i));
   inWallBucket(`w:${z}:21`, () => place(cx, z + side * d / 2, side > 0 ? 0 : Math.PI, 0, 0, g => { // överskåp
     B(g, w, 0.65, 0.33, 0xfdfcfa, 0, 1.55, -d / 2 + 0.16);
     for (let u = -w / 2 + 0.3; u < w / 2; u += 0.6) B(g, 0.56, 0.6, 0.02, 0xf2efe9, u, 1.57, -d / 2 + 0.34);
@@ -217,9 +241,17 @@ function barnrummet() {
   });
   // Leksakshylla
   place(3.4, 11.65, Math.PI, 1.8, 0.45, g => {
-    B(g, 1.8, 0.7, 0.42, 0xf6efe4, 0, 0, 0); B(g, 1.7, 0.03, 0.38, 0xe6dccb, 0, 0.35, 0.02);
-    [0xe63946, 0x4ea8de, 0xffd166, 0x52b788].forEach((c, i) => B(g, 0.32, 0.28, 0.3, c, -0.6 + i * 0.4, 0.05, 0.02));
+    B(g, 1.8, 0.03, 0.42, 0xf6efe4, 0, 0, 0); B(g, 1.8, 0.03, 0.42, 0xf6efe4, 0, 0.67, 0); B(g, 1.72, 0.03, 0.4, 0xe6dccb, 0, 0.34, 0.01);
+    B(g, 0.04, 0.7, 0.42, 0xf6efe4, -0.88, 0, 0); B(g, 0.04, 0.7, 0.42, 0xf6efe4, 0.88, 0, 0); B(g, 1.8, 0.7, 0.02, 0xe6dccb, 0, 0, -0.2);
     S(g, 0.12, 0xff8fab, -0.5, 0.52, 0, 1, 1, 1, 10); S(g, 0.12, 0x8ecae6, 0.1, 0.52, 0, 1, 1, 1, 10);
+  });
+  const toyG = place(3.4, 11.65, Math.PI, 0, 0, () => {});
+  [[0xe63946, 4, '🧱 4 klossar i den röda lådan!'], [0x4ea8de, 6, '🔵 6 kulor i den blå lådan. 3 + 3 = 6.'], [0xffd166, 5, '⭐ 5 stjärnor i den gula lådan, lika många som fingrar på en hand!'], [0x52b788, 3, '🦖 3 dinosaurier i den gröna lådan. Rawr!']].forEach(([c, n, msg], i) => {
+    opener(toyG, { kind: 'drawer', px: -0.6 + i * 0.4, py: 0.05, pz: 0.02, amt: 0.32, msg, build: pv => {
+      B(pv, 0.32, 0.05, 0.3, c, 0, 0, 0); B(pv, 0.32, 0.28, 0.03, c, 0, 0, 0.135); B(pv, 0.32, 0.28, 0.03, c, 0, 0, -0.135); B(pv, 0.03, 0.28, 0.3, c, -0.145, 0, 0); B(pv, 0.03, 0.28, 0.3, c, 0.145, 0, 0);
+      S(pv, 0.035, 0xffffff, 0, 0.22, 0.152, 1, 1, 0.4, 8); // handtag
+      for (let k = 0; k < n; k++) S(pv, 0.045, [0xffffff, 0xffd166, 0xff8fab, 0x95d5b2][k % 4], -0.08 + (k % 3) * 0.08, 0.1 + Math.floor(k / 3) * 0.07, -0.05 + (k % 2) * 0.08, 1, 1, 1, 8);
+    } });
   });
   picture(4.2, 1.3, 4.12, 0, 3); picture(0.12, 1.3, 7.2, Math.PI / 2, 1);
   plant(10.4, 4.6);
@@ -239,7 +271,11 @@ function vardagsrummet() {
     B(g, 0.3, 0.3, 0.05, 0x333333, 0, 0.45, 0.4);
   });
   inWallBucket('w:12:0', () => bookshelf(23.4, 11.72, Math.PI, 1.4, 1.9));
-  place(26.6, 11.7, Math.PI, 1.6, 0.4, g => { B(g, 1.6, 0.45, 0.4, DARKWOOD, 0, 0, 0); });
+  const tvb = place(26.6, 11.7, Math.PI, 1.6, 0.4, g => { B(g, 1.6, 0.45, 0.4, DARKWOOD, 0, 0, -0.02); });
+  [['🎮 Spelkontroller! 2 st, en till dig och en till mig.', -0.4], ['📀 10 filmer i en rad. Den femte är pandafilmen!', 0.4]].forEach(([msg, x]) => opener(tvb, { kind: 'drawer', px: x, py: 0.06, pz: 0.0, amt: 0.28, msg, build: pv => {
+    B(pv, 0.74, 0.3, 0.03, 0x8d6e63, 0, 0, 0.17); B(pv, 0.7, 0.03, 0.34, 0x5d4037, 0, 0, 0); B(pv, 0.2, 0.03, 0.03, 0xd9b38c, 0, 0.2, 0.2);
+    for (let k = 0; k < 4; k++) B(pv, 0.12, 0.06, 0.16, [0x2b2d42, 0x4ea8de, 0xe63946, 0xffd166][k], -0.24 + k * 0.16, 0.03, 0);
+  } }));
   floorLamp(31.4, 11.4, false); plant(21.7, 11.3, true);
   picture(31.88, 1.35, 7.6, -Math.PI / 2, 0, 1.0, 0.7); picture(31.88, 1.35, 9.6, -Math.PI / 2, 2, 0.7, 0.5);
   roomBits[2].cups = cupShelf(2, 22.6, 4.32, 0);
@@ -249,7 +285,20 @@ function koket() {
   kitchenRun(21.3, 28.6, -4, 1);
   place(23.2, -3.4, 0, 0, 0, g => { B(g, 0.6, 0.02, 0.4, 0xb0b8c0, 0, 0.89, 0); C(g, 0.02, 0.02, 0.3, 0xb0b8c0, 0, 0.9, -0.2, 6); }); // diskho
   place(25.6, -3.4, 0, 0, 0, g => { B(g, 0.62, 0.02, 0.5, 0x222222, 0, 0.9, 0); [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => C(g, 0.09, 0.09, 0.01, 0x555555, a * 0.15, 0.92, b * 0.12, 12)); });
-  place(31.55, -2.9, -Math.PI / 2, 0.8, 0.75, g => { B(g, 0.8, 1.95, 0.72, 0xf2f4f5, 0, 0, 0); B(g, 0.03, 0.5, 0.04, 0xaaaaaa, -0.3, 1.2, 0.37); B(g, 0.03, 0.3, 0.04, 0xaaaaaa, -0.3, 0.55, 0.37); B(g, 0.8, 0.01, 0.73, 0xd5d8da, 0, 0.8, 0); });
+  const fr = place(31.55, -2.9, -Math.PI / 2, 0.8, 0.75, g => {
+    B(g, 0.8, 1.95, 0.5, 0xf2f4f5, 0, 0, -0.11); // skåpet
+    B(g, 0.03, 1.95, 0.2, 0xf2f4f5, -0.385, 0, 0.24); B(g, 0.03, 1.95, 0.2, 0xf2f4f5, 0.385, 0, 0.24); B(g, 0.8, 0.03, 0.2, 0xf2f4f5, 0, 1.92, 0.24); B(g, 0.8, 0.03, 0.2, 0xf2f4f5, 0, 0, 0.24);
+    B(g, 0.74, 1.88, 0.01, 0xdff4ff, 0, 0.04, 0.145); // ljus insida
+    [0.45, 0.9, 1.35].forEach(y => B(g, 0.74, 0.02, 0.18, 0xffffff, 0, y, 0.24));
+    // Bambuglass, mjölk och frukt på hyllorna
+    for (let k = 0; k < 5; k++) { C(g, 0.035, 0.025, 0.12, 0xffd166, -0.28 + k * 0.14, 1.37, 0.24, 8); C(g, 0.012, 0.012, 0.08, 0x52b788, -0.28 + k * 0.14, 1.49, 0.24, 5); }
+    B(g, 0.1, 0.22, 0.08, 0xffffff, -0.22, 0.92, 0.24); B(g, 0.1, 0.22, 0.08, 0x4ea8de, -0.08, 0.92, 0.24);
+    [0, 1, 2].forEach(k => S(g, 0.06, [0xe63946, 0xffd166, 0x95d5b2][k], 0.1 + k * 0.1, 0.53, 0.24, 1, 1, 1, 8));
+  });
+  opener(fr, { kind: 'door', px: 0.4, py: 0, pz: 0.36, amt: 1.9, msg: '🧊 Kylskåpet! 5 bambuglassar på översta hyllan och 3 frukter längst ner. 5 + 3 = 8 godsaker!', build: pv => {
+    B(pv, 0.8, 1.95, 0.05, 0xf2f4f5, -0.4, 0, -0.02); B(pv, 0.03, 0.5, 0.04, 0xaaaaaa, -0.7, 1.2, 0.02); B(pv, 0.03, 0.3, 0.04, 0xaaaaaa, -0.7, 0.55, 0.02); B(pv, 0.8, 0.01, 0.06, 0xd5d8da, -0.4, 0.8, -0.02);
+    B(pv, 0.6, 0.02, 0.08, 0xdff4ff, -0.4, 1.4, -0.08); B(pv, 0.6, 0.02, 0.08, 0xdff4ff, -0.4, 0.7, -0.08);
+  } });
   // Bord med muffinsformar i grupper (3 grupper med 4)
   table(28.2, 0.6, 0, 1.9, 1.1, 0.75, 0xf6efe4);
   // 5 grupper med 4 muffins som dyker upp när pandan bakar (räkna i 4-steg)
@@ -276,7 +325,8 @@ function matsalen() {
   C(staging, 0.47, 0.47, 0.02, 0xffffff, 15.4, 0.75, -9.4, 20);
   [-1, 1].forEach(s => { const h = mesh(new CylinderGeometry(0.28, 0.28, 0.25, 16, 1, false, s > 0 ? 0.04 : Math.PI + 0.04, Math.PI - 0.08), 0xffafcc, 16.8 + s * 0.04, 0.88, -9.4); });
   [-0.8, 0, 0.8].forEach(dx => { chair(16 + dx, -10.3, 0); chair(16 + dx, -8.5, Math.PI); });
-  place(20.6, -8, -Math.PI / 2, 1.8, 0.5, g => { B(g, 1.8, 0.85, 0.48, DARKWOOD, 0, 0, 0); for (let i = 0; i < 3; i++) B(g, 0.56, 0.7, 0.02, 0x8d6e63, -0.6 + i * 0.6, 0.08, 0.24); C(g, 0.12, 0.1, 0.3, 0xf6efe4, 0.5, 0.85, 0, 10); S(g, 0.15, 0xffafcc, 0.5, 1.25, 0, 1, 1, 1, 8); });
+  const sb = place(20.6, -8, -Math.PI / 2, 1.8, 0.5, g => { B(g, 1.8, 0.85, 0.48, DARKWOOD, 0, 0, 0); C(g, 0.12, 0.1, 0.3, 0xf6efe4, 0.5, 0.85, 0, 10); S(g, 0.15, 0xffafcc, 0.5, 1.25, 0, 1, 1, 1, 8); });
+  ['🍴 Gafflar och knivar: 6 gafflar och 6 knivar, 6 + 6 = 12!', '🕯️ Ljus till tårtan! 4 rosa och 3 gula: 4 + 3 = 7.', '🎲 Ett spel med 2 tärningar. Högsta summan är 6 + 6 = 12!'].forEach((m, i) => cabDoor(sb, -0.6 + i * 0.6, 0.08, 0.255, 0.56, 0.7, 0x8d6e63, i === 2 ? 1 : -1, m));
   plant(11.7, -11.3, true); plant(20.3, -11.3);
   picture(13.2, 1.3, -11.88, 0, 0, 1.0, 0.7); picture(15.2, 1.4, -11.88, 0, 2, 0.6, 0.45);
   roomBits[4].cups = cupShelf(4, 18.4, -11.65, 0);
@@ -472,20 +522,94 @@ export function buildUpstairs(group, labelFn) {
 function CapsuleGeometryLite(r, h) { return new CylinderGeometry(r, r * 1.2, h, 10); }
 
 export const bakery = {};
-export const swing = {}, tramp = {}, sandbox = {}, pond = {}, butterflies = [];
+export const swing = {}, tramp = {}, sandbox = {}, pond = {}, butterflies = [], bunnies = [], slide = {};
+// Tomtens staket (stor trädgård)
+export const YARD = { x1: -22, x2: 54, z1: -32, z2: 40 };
+// ---------- Den stora trädgården: lekstuga, rutschkana, fruktträd, grönsaksland, ängar och kaniner ----------
+function gardenMore(tree) {
+  const Y = YARD;
+  // Grusgångar som slingrar sig genom trädgården
+  const stones = (pts) => { for (let i = 0; i < pts.length - 1; i++) { const [ax, az] = pts[i], [bx, bz] = pts[i + 1], n = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.75); for (let k = 0; k < n; k++) { const t = k / n; const m = mesh(new CylinderGeometry(0.3, 0.32, 0.04, 10), 0xd9d2c3, ax + (bx - ax) * t + (rnd() - 0.5) * 0.1, 0.0, az + (bz - az) * t + (rnd() - 0.5) * 0.1, staging, { cast: false }); m.rotation.y = rnd() * 3; } } };
+  stones([[16, 24], [9, 26], [4, 28.5]]); stones([[16, 27], [22, 28], [25, 28]]); stones([[16, 33], [27, 33], [36, 30], [42, 24], [44, 14], [44, 6]]);
+  stones([[16, 21], [6, 21], [-4, 22], [-12, 18], [-14, 8], [-12, -4], [-12, -16], [-6, -24], [6, -24], [20, -24]]);
+  // Lekstuga
+  place(4, 30.5, 0, 3.2, 2.6, g => {
+    B(g, 3.0, 1.8, 2.4, 0xe76f51, 0, 0, 0); B(g, 0.8, 1.3, 0.05, 0x6d4c41, 0, 0, 1.21); S(g, 0.05, 0xffd166, 0.25, 0.65, 1.25, 1, 1, 1, 6);
+    [-0.9, 0.9].forEach(x => { B(g, 0.55, 0.5, 0.05, 0xffffff, x, 0.9, 1.21); B(g, 0.45, 0.4, 0.06, GLASS, x, 0.95, 1.22); });
+    const r1 = B(g, 3.4, 0.12, 1.6, 0xf6efe4, 0, 2.05, -0.62); r1.rotation.x = -0.65; const r2 = B(g, 3.4, 0.12, 1.6, 0xf6efe4, 0, 2.05, 0.62); r2.rotation.x = 0.65;
+    B(g, 3.0, 0.7, 0.05, 0xe76f51, 0, 1.8, 0); // gavel
+    [[-1.2, 1.5], [1.2, 1.5]].forEach(([x, z]) => S(g, 0.3, 0x74c69d, x, 0.25, z, 1.2, 0.8, 1, 8));
+    B(g, 0.6, 0.06, 0.4, 0xffffff, 0, 1.0, 1.4); C(g, 0.08, 0.06, 0.12, 0xe63946, -0.15, 1.06, 1.4, 8); C(g, 0.08, 0.06, 0.12, 0xffd166, 0.15, 1.06, 1.4, 8); // blomlåda
+  });
+  // Rutschkana (åk ner och räkna baklänges)
+  place(27, 28, 0, 0, 0, g => {
+    [[-1.0, -0.35], [-1.0, 0.35], [-0.4, -0.35], [-0.4, 0.35]].forEach(([x, z]) => B(g, 0.08, 1.75, 0.08, 0x4ea8de, x, 0, z));
+    B(g, 0.7, 0.08, 0.8, 0xffd166, -0.7, 1.68, 0); for (let k = 0; k < 6; k++) B(g, 0.06, 0.05, 0.7, 0x4ea8de, -1.08, 0.25 + k * 0.27, 0);
+    const sl = B(g, 2.6, 0.06, 0.6, 0xe63946, 0.75, 0.9, 0); sl.rotation.z = -0.55; sl.position.y = 0.92;
+    [-0.31, 0.31].forEach(z => { const r = B(g, 2.6, 0.14, 0.04, 0xe63946, 0.75, 0.95, z); r.rotation.z = -0.55; r.position.y = 0.98; });
+  });
+  solid(25.8, 26.75, 27.5, 28.5);
+  Object.assign(slide, { x: 27, z: 28 });
+  addInteractive('slide', 25.5, 28, null, { r: 0.8 });
+  // Picknickfilt med korg
+  place(37, 33, 0.3, 0, 0, g => {
+    B(g, 2.2, 0.02, 1.6, 0xffafcc, 0, 0.01, 0); for (let i = -1; i <= 1; i++) B(g, 0.2, 0.025, 1.6, 0xffffff, i * 0.6, 0.01, 0);
+    B(g, 0.5, 0.3, 0.35, 0xc68b59, 0.6, 0.02, -0.3); const h = mesh(new TorusGeometry(0.2, 0.025, 6, 12, Math.PI), 0x8d6e63, 0.6, 0.32, -0.3, g);
+    [[-0.5, 0.3, 0xe63946], [-0.3, 0.4, 0xffd166], [-0.6, 0.5, 0x95d5b2]].forEach(([x, z, c]) => S(g, 0.07, c, x, 0.08, z, 1, 1, 1, 8));
+    void h;
+  });
+  addInteractive('note', 37, 33, null, { r: 1.2, msg: '🧺 Picknick! I korgen finns 3 äpplen, 2 bananer och 1 päron. 3 + 2 + 1 = 6 frukter.' });
+  // Grönsaksland: 4 rader med 5 morötter
+  place(44, 2, 0, 4.2, 3.2, g => {
+    B(g, 4.2, 0.22, 3.2, 0x8d6e63, 0, 0, 0); B(g, 4.0, 0.03, 3.0, 0x5c4033, 0, 0.2, 0);
+    for (let r = 0; r < 4; r++) for (let k = 0; k < 5; k++) { const x = -1.6 + k * 0.8, z = -1.1 + r * 0.73; C(g, 0.06, 0.015, 0.14, 0xf77f00, x, 0.2, z, 6); [-0.04, 0, 0.04].forEach(d => { const l = C(g, 0.012, 0.012, 0.22, 0x52b788, x + d, 0.3, z, 4); l.rotation.z = d * 6; }); }
+  });
+  addInteractive('note', 44, 4.2, null, { r: 1.2, msg: '🥕 Grönsakslandet har 4 rader med 5 morötter. 5, 10, 15, 20 morötter!' });
+  // Fruktträd med äpplen
+  const apple = (x, z, n) => { place(x, z, 0, 0, 0, g => { C(g, 0.16, 0.2, 1.3, 0x7f5539, 0, 0, 0, 8); S(g, 1.25, 0x52b788, 0, 2.1, 0, 1, 0.9, 1, 12); for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2, h = 1.6 + (k % 3) * 0.35; S(g, 0.1, 0xe63946, Math.cos(a) * 1.15, h, Math.sin(a) * 1.15, 1, 1, 1, 8); } }); solid(x - 0.3, x + 0.3, z - 0.3, z + 0.3); addInteractive('note', x, z + 1.3, null, { r: 1.0, msg: `🍎 Äppelträdet har ${n} äpplen. Om 2 ramlar ner finns ${n - 2} kvar!` }); };
+  apple(44, 16, 7); apple(49, 22, 9); apple(48, 10, 6); apple(44, 28, 8);
+  // Fler träd, buskar och stenar runt tomten och en skogskant utanför staketet
+  [[-16, 30, 1.3], [-18, 20, 1.1], [-17, 4, 1.4], [-18, -10, 1.2], [-16, -26, 1.3], [-4, -28, 1.1], [12, -29, 1.3], [30, -28, 1.2], [46, -26, 1.4], [50, -12, 1.1], [51, 34, 1.2], [30, 37, 1], [-8, 37, 1.1], [-10, 28, 0.9], [8, 37.5, 0.9]].forEach(([x, z, s2]) => tree(x, z, s2));
+  for (let i = 0; i < 46; i++) { const a = i / 46 * Math.PI * 2, x = 16 + Math.cos(a) * 52 + (rnd() - 0.5) * 6, z = 4 + Math.sin(a) * 46 + (rnd() - 0.5) * 6; place(x, z, 0, 0, 0, g => { C(g, 0.25, 0.3, 2.2, 0x6b4f3a, 0, 0, 0, 6); S(g, 1.6 + rnd(), [0x2d6a4f, 0x40916c, 0x52b788][i % 3], 0, 3.2, 0, 1, 1.3, 1, 8); }); }
+  for (let i = 0; i < 26; i++) { const x = Y.x1 + 2 + rnd() * (Y.x2 - Y.x1 - 4), z = Y.z1 + 2 + rnd() * (Y.z2 - Y.z1 - 4); if (x > -8 && x < 40 && z > -18 && z < 21) continue; S(staging, 0.5 + rnd() * 0.4, [0x74c69d, 0x95d5b2, 0x52b788][i % 3], x, 0.3, z, 1.3, 0.75, 1, 8); if (i % 3 === 0) S(staging, 0.35, 0xb5b5b5, x + 1.2, 0.12, z + 0.4, 1.3, 0.6, 1, 6); }
+  // Blomsterängar
+  const meadow = (cx, cz, rx, rz, n) => { for (let i = 0; i < n; i++) { const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()), x = cx + Math.cos(a) * rx * r, z = cz + Math.sin(a) * rz * r; C(staging, 0.012, 0.012, 0.3, 0x40916c, x, 0, z, 4); S(staging, 0.07, [0xffafcc, 0xffd166, 0xffffff, 0xcdb4db, 0xe63946][i % 5], x, 0.32, z, 1, 0.6, 1, 6); } };
+  meadow(-10, 30, 4, 4, 60); meadow(30, 22.5, 4, 1.5, 30); meadow(-14, -20, 4, 4, 50); meadow(46, -18, 5, 5, 60); meadow(0, 24, 3, 1.5, 25);
+  // Lyktstolpar längs gången
+  [24, 28, 32, 36].forEach(z => [14.6, 17.4].forEach(x => place(x, z, 0, 0, 0, g => { C(g, 0.04, 0.05, 1.6, 0x2b2d42, 0, 0, 0, 6); S(g, 0.14, 0xfff3c4, 0, 1.7, 0, 1, 1, 1, 8); })));
+  // Bänk
+  place(10, 24, 0, 1.4, 0.5, g => { B(g, 1.4, 0.06, 0.45, WOOD, 0, 0.42, 0); B(g, 1.4, 0.35, 0.05, WOOD, 0, 0.5, -0.2); [-0.6, 0.6].forEach(x => B(g, 0.06, 0.42, 0.4, 0x2b2d42, x, 0, 0)); });
+  // Fler fjärilar i den nya delen
+  [[-10, 30, 0xffafcc], [46, -18, 0xffd166], [-14, -20, 0x90e0ef], [30, 23, 0xcdb4db], [44, 22, 0xff8fab]].forEach(([x, z, c], i) => {
+    const b = dynGroup(x, 1.0, z), mat = new MeshBasicMaterial({ color: c, side: DoubleSide });
+    const w1 = new Group(), w2 = new Group(); b.add(w1, w2);
+    dm(new PlaneGeometry(0.16, 0.13), mat, 0.08, 0, 0, w1).rotation.x = -Math.PI / 2;
+    dm(new PlaneGeometry(0.16, 0.13), mat, -0.08, 0, 0, w2).rotation.x = -Math.PI / 2;
+    b.scale.setScalar(2.2); butterflies.push({ obj: b, w1, w2, hx: x, hz: z, ph: 10 + i * 1.7 });
+  });
+  // Kaniner som skuttar omkring på ängarna
+  [[-10, 26, 0xffffff], [-14, -14, 0xc9b8a8], [44, -14, 0xffffff], [36, 26, 0xd8cbbd]].forEach(([x, z, c], i) => {
+    const b = dynGroup(x, 0, z);
+    const body = dm(new SphereGeometry(0.22, 10, 8), c, 0, 0.22, 0, b); body.scale.set(0.85, 0.8, 1.1);
+    dm(new SphereGeometry(0.14, 10, 8), c, 0, 0.42, 0.2, b);
+    [-0.05, 0.05].forEach(dx => { const e = dm(new SphereGeometry(0.04, 6, 6), c, dx, 0.62, 0.17, b); e.scale.set(0.8, 3, 0.6); dm(new SphereGeometry(0.018, 5, 4), 0x222222, dx * 1.6, 0.45, 0.32, b); });
+    dm(new SphereGeometry(0.07, 6, 6), 0xffffff, 0, 0.26, -0.24, b);
+    bunnies.push({ obj: b, hx: x, hz: z, x, z, tx: x, tz: z, t: i, hop: 0 });
+  });
+}
 function garden() {
-  floor(-30, 62, -40, 44, TM('gras'), 6, -0.03);
-  floor(15.2, 16.8, 12.1, 19.4, TM('betong'), 1.6, 0.0);
+  floor(-60, 95, -70, 85, TM('gras'), 6, -0.03);
+  floor(15.2, 16.8, 12.1, YARD.z2 - 0.2, TM('betong'), 1.6, 0.0);
   floor(-4.5, 36.5, -16, -13.5, TM('betong'), 1.6, -0.01); // gång bakom huset
   const tree = (x, z, s = 1) => { place(x, z, 0, 0, 0, g => { C(g, 0.15 * s, 0.2 * s, 1.4 * s, 0x7f5539, 0, 0, 0, 8); S(g, 1.0 * s, 0x52b788, 0, 2.0 * s, 0, 1, 1.1, 1, 10); S(g, 0.7 * s, 0x40916c, 0.4 * s, 2.6 * s, 0.2 * s, 1, 1, 1, 8); }); solid(x - 0.3 * s, x + 0.3 * s, z - 0.3 * s, z + 0.3 * s); };
   [[-3, 14, 1.2], [-4, -2, 1], [-3.5, -16, 1.3], [36, 14, 1.1], [35.5, -3, 1.2], [36, -16, 1], [8, -17, 1], [24, -17, 1.2], [2.5, 17, 0.9], [29.5, 17.2, 1.1], [-4, 6, 0.9], [36, 6, 0.9]].forEach(([x, z, s]) => tree(x, z, s));
   // Staket runt tomten
-  const X1 = -6.5, X2 = 38.5, Z1 = -18.8, Z2 = 19.5;
-  for (let x = X1; x <= X2 + 0.01; x += 1.5) { B(staging, 0.1, 0.8, 0.1, 0xffffff, x, 0, Z1); B(staging, 0.1, 0.8, 0.1, 0xffffff, x, 0, Z2); }
+  const X1 = YARD.x1, X2 = YARD.x2, Z1 = YARD.z1, Z2 = YARD.z2;
+  for (let x = X1; x <= X2 + 0.01; x += 1.5) { B(staging, 0.1, 0.8, 0.1, 0xffffff, x, 0, Z1); if (Math.abs(x - 16) > 1.2) B(staging, 0.1, 0.8, 0.1, 0xffffff, x, 0, Z2); }
   for (let z = Z1; z <= Z2 + 0.01; z += 1.5) { B(staging, 0.1, 0.8, 0.1, 0xffffff, X1, 0, z); B(staging, 0.1, 0.8, 0.1, 0xffffff, X2, 0, z); }
   [0.35, 0.65].forEach(y => { B(staging, X2 - X1, 0.07, 0.05, 0xffffff, (X1 + X2) / 2, y, Z1); B(staging, X2 - X1, 0.07, 0.05, 0xffffff, (X1 + X2) / 2, y, Z2); B(staging, 0.05, 0.07, Z2 - Z1, 0xffffff, X1, y, (Z1 + Z2) / 2); B(staging, 0.05, 0.07, Z2 - Z1, 0xffffff, X2, y, (Z1 + Z2) / 2); });
   solid(X1, X2, Z1 - 0.2, Z1 + 0.2); solid(X1, X2, Z2 - 0.2, Z2 + 0.2); solid(X1 - 0.2, X1 + 0.2, Z1, Z2); solid(X2 - 0.2, X2 + 0.2, Z1, Z2);
-  place(18.5, 18.6, 0, 0.4, 0.4, g => { B(g, 0.1, 1.0, 0.1, 0x333333, 0, 0, 0); B(g, 0.35, 0.3, 0.45, 0x2a9d8f, 0, 1.0, 0); });
+  place(18.5, YARD.z2 - 0.9, 0, 0.4, 0.4, g => { B(g, 0.1, 1.0, 0.1, 0x333333, 0, 0, 0); B(g, 0.35, 0.3, 0.45, 0x2a9d8f, 0, 1.0, 0); });
   [[10.5, 13.6], [21, 13.8], [-2, 9.5], [34, 9.5], [12, -14.6], [30, -14.6]].forEach(([x, z]) => { S(staging, 0.6, 0x74c69d, x, 0.35, z, 1.3, 0.8, 1); S(staging, 0.12, 0xffafcc, x + 0.3, 0.75, z + 0.2); S(staging, 0.12, 0xffd166, x - 0.3, 0.7, z - 0.1); solid(x - 0.7, x + 0.7, z - 0.5, z + 0.5); });
   // Blomrabatt och sandlåda bakom huset
   place(6, -15.2, 0, 3, 1.6, g => { B(g, 3, 0.25, 1.6, 0xd4a373, 0, 0, 0); B(g, 2.8, 0.05, 1.4, 0xf1e3b6, 0, 0.22, 0); S(g, 0.22, 0xe63946, -1.1, 0.35, 0.3, 1, 0.8, 1, 10); C(g, 0.12, 0.2, 0.25, 0x4ea8de, 1.1, 0.27, -0.3, 10); });
@@ -509,9 +633,10 @@ function garden() {
   const bed = mesh(new CylinderGeometry(1.45, 1.45, 0.04, 32), 0x264653, 24.5, 0.56, 15.6, root);
   Object.assign(tramp, { x: 24.5, z: 15.6, bed });
   // Skylt vid grinden
-  place(15.0, 18.9, 0, 0, 0, g => { B(g, 0.08, 1.1, 0.08, 0x7f5539, 0, 0, 0); B(g, 0.9, 0.45, 0.06, 0xf6efe4, 0, 1.0, 0.05); });
+  place(14.6, YARD.z2 - 0.6, 0, 0, 0, g => { B(g, 0.08, 1.1, 0.08, 0x7f5539, 0, 0, 0); B(g, 0.9, 0.45, 0.06, 0xf6efe4, 0, 1.0, 0.05); });
   const gs = sprite((g, w, h) => { g.fillStyle = '#2d6a4f'; g.font = '800 64px "Nunito","Segoe UI",Roboto,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🐼 Pandahuset', w / 2, h / 2 + 4); }, 480, 110, 1.6);
-  gs.position.set(15.0, 1.75, 18.9); root.add(gs);
+  gs.position.set(14.6, 1.75, YARD.z2 - 0.6); root.add(gs);
+  gardenMore(tree);
 
   // Sandslott som växer (5 delar per spade-tag räknas i 5-steg)
   const castle = dynGroup(6, 0.27, -15.25), parts = [];
@@ -610,7 +735,7 @@ function buildInteractives() {
   addInteractive('sand', 6, -13.7, null, { r: 0.8 });
   addInteractive('fish', -3.2, 3.75, null, { r: 0.75 });
   // Kylskåpet
-  addInteractive('fridge', 30.8, -2.9, null, { msg: '🧊 Kylskåpet är fullt av bambuglass!', r: 1.0 });
+  // Kylskåpet öppnas genom att trycka på dörren (se opener)
 }
 
 // ---------- Sifferkort att hitta ----------
