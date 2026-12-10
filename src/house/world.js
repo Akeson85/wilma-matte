@@ -253,7 +253,7 @@ function barnrummet() {
       for (let k = 0; k < n; k++) S(pv, 0.045, [0xffffff, 0xffd166, 0xff8fab, 0x95d5b2][k % 4], -0.08 + (k % 3) * 0.08, 0.1 + Math.floor(k / 3) * 0.07, -0.05 + (k % 2) * 0.08, 1, 1, 1, 8);
     } });
   });
-  picture(4.2, 1.3, 4.12, 0, 3); picture(0.12, 1.3, 7.2, Math.PI / 2, 1);
+  picture(4.2, 1.3, 4.12, 0, 3); picture(0.12, 1.3, 6.0, Math.PI / 2, 1);
   plant(10.4, 4.6);
   roomBits[1].cups = cupShelf(1, 5.2, 4.32, 0);
 }
@@ -277,14 +277,14 @@ function vardagsrummet() {
     for (let k = 0; k < 4; k++) B(pv, 0.12, 0.06, 0.16, [0x2b2d42, 0x4ea8de, 0xe63946, 0xffd166][k], -0.24 + k * 0.16, 0.03, 0);
   } }));
   floorLamp(31.4, 11.4, false); plant(21.7, 11.3, true);
-  picture(31.88, 1.35, 7.6, -Math.PI / 2, 0, 1.0, 0.7); picture(31.88, 1.35, 9.6, -Math.PI / 2, 2, 0.7, 0.5);
+  picture(31.88, 1.35, 8.4, -Math.PI / 2, 0, 1.0, 0.7); picture(31.88, 1.35, 9.8, -Math.PI / 2, 2, 0.7, 0.5);
   roomBits[2].cups = cupShelf(2, 22.6, 4.32, 0);
 }
 function koket() {
   floor(21, 32, -4, 4, TM('klinker'), 1.2);
   kitchenRun(21.3, 28.6, -4, 1);
-  place(23.2, -3.4, 0, 0, 0, g => { B(g, 0.6, 0.02, 0.4, 0xb0b8c0, 0, 0.89, 0); C(g, 0.02, 0.02, 0.3, 0xb0b8c0, 0, 0.9, -0.2, 6); }); // diskho
-  place(25.6, -3.4, 0, 0, 0, g => { B(g, 0.62, 0.02, 0.5, 0x222222, 0, 0.9, 0); [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => C(g, 0.09, 0.09, 0.01, 0x555555, a * 0.15, 0.92, b * 0.12, 12)); });
+  place(23.2, -3.66, 0, 0, 0, g => { B(g, 0.6, 0.012, 0.42, 0xb0b8c0, 0, 0.91, 0.02); B(g, 0.5, 0.012, 0.32, 0x8d99a6, 0, 0.915, 0.03); C(g, 0.02, 0.02, 0.3, 0xb0b8c0, 0, 0.91, -0.24, 6); }); // diskho
+  place(25.6, -3.66, 0, 0, 0, g => { B(g, 0.6, 0.012, 0.5, 0x222222, 0, 0.91, 0.02); [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(([a, b]) => C(g, 0.09, 0.09, 0.01, 0x555555, a * 0.15, 0.92, b * 0.12, 12)); });
   const fr = place(31.55, -2.9, -Math.PI / 2, 0.8, 0.75, g => {
     B(g, 0.8, 1.95, 0.5, 0xf2f4f5, 0, 0, -0.11); // skåpet
     B(g, 0.03, 1.95, 0.2, 0xf2f4f5, -0.385, 0, 0.24); B(g, 0.03, 1.95, 0.2, 0xf2f4f5, 0.385, 0, 0.24); B(g, 0.8, 0.03, 0.2, 0xf2f4f5, 0, 1.92, 0.24); B(g, 0.8, 0.03, 0.2, 0xf2f4f5, 0, 0, 0.24);
@@ -328,7 +328,7 @@ function matsalen() {
   const sb = place(20.6, -8, -Math.PI / 2, 1.8, 0.5, g => { B(g, 1.8, 0.85, 0.48, DARKWOOD, 0, 0, 0); C(g, 0.12, 0.1, 0.3, 0xf6efe4, 0.5, 0.85, 0, 10); S(g, 0.15, 0xffafcc, 0.5, 1.25, 0, 1, 1, 1, 8); });
   ['🍴 Gafflar och knivar: 6 gafflar och 6 knivar, 6 + 6 = 12!', '🕯️ Ljus till tårtan! 4 rosa och 3 gula: 4 + 3 = 7.', '🎲 Ett spel med 2 tärningar. Högsta summan är 6 + 6 = 12!'].forEach((m, i) => cabDoor(sb, -0.6 + i * 0.6, 0.08, 0.255, 0.56, 0.7, 0x8d6e63, i === 2 ? 1 : -1, m));
   plant(11.7, -11.3, true); plant(20.3, -11.3);
-  picture(13.2, 1.3, -11.88, 0, 0, 1.0, 0.7); picture(15.2, 1.4, -11.88, 0, 2, 0.6, 0.45);
+  picture(14.45, 1.3, -11.88, 0, 0, 0.9, 0.65); picture(15.75, 1.4, -11.88, 0, 2, 0.5, 0.4);
   roomBits[4].cups = cupShelf(4, 18.4, -11.65, 0);
 }
 function badrummet() {
@@ -369,7 +369,7 @@ function verkstaden() {
   });
   // Stor klocka
   place(8.4, -11.86, 0, 0, 0, g => { C(g, 0.6, 0.6, 0.08, 0xffffff, 0, 1.75, 0, 28).rotation.x = Math.PI / 2; const ring = mesh(new TorusGeometry(0.6, 0.05, 8, 28), 0xf4a261, 0, 1.75, 0, g); for (let h = 0; h < 12; h++) B(g, 0.03, 0.08, 0.02, 0x222222, Math.sin(h * Math.PI / 6) * 0.5, 1.71 + Math.cos(h * Math.PI / 6) * 0.5, 0.05); });
-  place(0.4, -8.6, Math.PI / 2, 2.2, 0.5, g => { B(g, 2.2, 1.8, 0.45, 0x8d6e63, 0, 0, 0); for (let r = 0; r < 3; r++) { B(g, 2.1, 0.03, 0.42, 0x6d4c41, 0, 0.5 + r * 0.55, 0); for (let i = 0; i < 4; i++) B(g, 0.35, 0.28, 0.3, [0xe9c46a, 0x2a9d8f, 0xe76f51, 0x8ecae6][(i + r) % 4], -0.75 + i * 0.5, 0.53 + r * 0.55, 0.02); } });
+  place(0.4, -8.1, Math.PI / 2, 2.2, 0.5, g => { B(g, 2.2, 1.8, 0.45, 0x8d6e63, 0, 0, 0); for (let r = 0; r < 3; r++) { B(g, 2.1, 0.03, 0.42, 0x6d4c41, 0, 0.5 + r * 0.55, 0); for (let i = 0; i < 4; i++) B(g, 0.35, 0.28, 0.3, [0xe9c46a, 0x2a9d8f, 0xe76f51, 0x8ecae6][(i + r) % 4], -0.75 + i * 0.5, 0.53 + r * 0.55, 0.02); } });
   mesh(new PlaneGeometry(0.7, 0.7), TM('kalender'), 0.12, 1.45, -6.2, staging, { cast: false }).rotation.y = Math.PI / 2;
   // Former
   mesh(new ConeGeometry(0.3, 0.6, 16), 0xe76f51, 2.4, 0.3, -5.2);
@@ -690,7 +690,7 @@ function buildInteractives() {
   // Badanka som gungar
   const duck = dynGroup(2.4, 0.55, -3.0);
   dm(new SphereGeometry(0.16, 12, 10), 0xffd166, 0, 0, 0, duck); dm(new SphereGeometry(0.1, 10, 8), 0xffd166, 0.12, 0.14, 0, duck); dm(new ConeGeometry(0.04, 0.08, 6), 0xf4a261, 0.22, 0.13, 0, duck).rotation.z = -Math.PI / 2;
-  addInteractive('duck', 2.4, -2.0, duck, { msg: '🛁 Kvack! Kvack!' });
+  addInteractive('duck', 3.5, -2.0, duck, { msg: '🛁 Kvack! Kvack!', r: 0.8 });
   // Tv:n i vardagsrummet slås på
   const tv = dynGroup(26.6, 0.45, 11.62);
   dm(new BoxGeometry(1.5, 0.9, 0.06), 0x222222, 0, 0.5, 0, tv);
@@ -699,11 +699,7 @@ function buildInteractives() {
   // Golvlampan tänds/släcks (vardagsrummet)
   const lampShade = dm(new CylinderGeometry(0.16, 0.26, 0.32, 16), new MeshLambertMaterial({ color: 0xfff3c4, emissive: 0x5a4a20 }), 31.4, 1.61, 11.4, root);
   addInteractive('lamp', 31.0, 11.0, lampShade, { on: true });
-  // Klossarna i barnrummet rasar och byggs upp
-  const tower = dynGroup(8.6, 0, 9.6);
-  [0xe63946, 0xffd166, 0x4ea8de, 0x52b788, 0xff8fab].forEach((c, i) => dm(new BoxGeometry(0.3, 0.3, 0.3), c, 0, 0.15 + i * 0.31, 0, tower));
-  solid(8.4, 8.8, 9.4, 9.8);
-  addInteractive('tower', 8.6, 9.6, tower, { msg: '🧱 Krasch! Hur många klossar var det? 5!' });
+  // Klossarna i barnrummet: se rooms.js (bygg ett torn)
   // Pizzan snurrar
   const pizza = dynGroup(15.4, 0.78, -9.4);
   for (let q = 0; q < 4; q++) dm(new CylinderGeometry(0.42, 0.42, 0.05, 20, 1, false, q * Math.PI / 2 + 0.05, Math.PI / 2 - 0.1), q === 0 ? 0xf4a261 : 0xe76f51, 0, q === 0 ? 0.04 : 0, 0, pizza);
@@ -760,7 +756,7 @@ export function buildWorld(parent, labelFn, emojiFn, colorOf) {
   root = parent;
   ROOMS.forEach(r => { roomBits[r.id] = {}; });
   // Ytterväggar med fönster
-  wall(0, -12, 32, -12, { outer: true, wins: [[3.5, 1.4], [13, 1.4], [29.5, 1.4]] });
+  wall(0, -12, 32, -12, { outer: true, wins: [[6.3, 1.2], [13, 1.4], [29.5, 1.4]] }); // verktygstavlan står vid x 1.9–4.9
   wall(0, 12, 32, 12, { outer: true, wins: [[5.5, 1.6], [28.5, 1.6]], gaps: [[16, 1.7]], frontDoor: 16 });
   wall(0, -12, 0, 12, { outer: true, wins: [[2, 1.4], [6.8, 1.0], [15.5, 1.0], [20, 1.4]] });
   wall(32, -12, 32, 12, { outer: true, wins: [[2, 1.4], [10.6, 1.2], [18.5, 1.6]] });
