@@ -6,7 +6,7 @@
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const fresh = () => ({
     name: '', mascot: '', startDone: false, placement: {}, levels: {}, stars: 0,
-    log: [], prizes: ['', '', ''], earned: [], sessions: {}
+    log: [], prizes: ['', '', ''], earned: [], sessions: {}, skills: {}
   });
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || d; } catch (e) { return d; } };
 
@@ -55,12 +55,14 @@
       if (M.active === id) { M.active = M.profiles[0].id; load(); }
       saveMeta(); return true;
     },
-    logAnswer(t, ok, firstTry, mode) {
+    logAnswer(t, ok, firstTry, mode, won) {
       S.log.push({ d: today(), a: t.area, l: t.level, ok, f: firstTry, tag: t.tag, m: mode });
-      if (ok) S.stars += firstTry ? 2 : 1;
+      if (ok) S.stars += won !== undefined ? won : 2;
       S.sessions[today()] = (S.sessions[today()] || 0) + 1;
       save();
     },
+    // Arbetsgång per uppgiftstyp: stage 0 = visa, 1 = tillsammans, 2 = själv
+    skill(type) { return (S.skills[type] = S.skills[type] || { stage: 0, ok: 0, miss: 0 }); },
     examUnlocked(area, level) {
       const L = lv(area, level);
       if (L.passed) return { ok: true, again: true };

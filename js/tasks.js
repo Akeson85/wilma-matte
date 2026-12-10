@@ -47,6 +47,8 @@
     enheter: ['Måttenheter', 'Häll 10 dl vatten i en literflaska tillsammans.'],
     diagram: ['Läsa diagram och "hur många fler"', 'Ställ klosstaplar bredvid varandra: hur många sticker upp?'],
     chans: ['Säker, möjlig, omöjlig', 'Lek med tärning: kan det bli 7? Kan det bli 3?'],
+    talsort: ['Addition talsort för sig (45 + 27 = 60 + 12 = 72)', 'Skolans metod: tiotal för sig, ental för sig, skriv mellanledet. Bygg talen med buntar och lösa pinnar.'],
+    skillnad: ['Subtraktion som skillnad (100 − 74 = 6 + 20 = 26)', 'Skolans metod: räkna upp på tallinjen, först till helt tiotal, sedan tiohopp.'],
     strategi: ['Förklara hur man tänker', 'Fråga "hur tänkte du?" och låt henne visa med saker.']
   };
 
@@ -93,6 +95,31 @@
     ]
   ];
 
+  // ---------- Skolans strategier (lärarens mejl dec 2026) ----------
+  // Addition talsort för sig med mellanled: 45 + 27 = 60 + 12 = 72
+  function talsortPlus(cross) {
+    let a, b;
+    for (;;) { a = R(12, 68); b = R(11, 89 - a); const os = a % 10 + b % 10; if (a % 10 && b % 10 && (cross ? os >= 10 : os < 10) && a + b <= 99) break; }
+    const ta = a - a % 10, tb = b - b % 10, oa = a % 10, ob = b % 10;
+    return T({ prompt: `${a} + ${b} = ? + ? = ?`, sub: `Räkna tiotal för sig och ental för sig.`, answer: a + b, tag: 'talsort',
+      eq: [`${a} + ${b}`, '=', 0, '+', 1, '=', 2],
+      parts: [{ answer: ta + tb, hint: `Lägg ihop tiotalen: ${ta} + ${tb}` }, { answer: oa + ob, hint: `Lägg ihop entalen: ${oa} + ${ob}` }, { answer: a + b, hint: `Lägg ihop: ${ta + tb} + ${oa + ob}` }],
+      scene: `Mix lade ihop ${ta / 10} och ${oa} och fick allt huller om buller. Tiorna och entalen började bråka! 🥊 Håll isär dem: tiotal med tiotal, ental med ental.`,
+      steps: [{ text: `Tiotal för sig: ${ta} + ${tb} = ${ta + tb}. Ental för sig: ${oa} + ${ob} = ${oa + ob}.`, visual: V.talsort(a, b) }, { text: `${a} + ${b} = ${ta + tb} + ${oa + ob} = ${a + b}.` }] });
+  }
+  // Subtraktion från 50 eller 100 som skillnad: 100 − 74 = 6 + 20 = 26
+  function diffFrom() {
+    const M = pick([50, 100, 100]);
+    let b; do { b = R(M - 45 < 11 ? 11 : M - 45, M - 11); } while (b % 10 === 0);
+    const up = Math.ceil(b / 10) * 10, p1 = up - b, p2 = M - up;
+    const hops = [[b, up, '+' + p1, V.C.fill]]; for (let x = up; x < M; x += 10) hops.push([x, x + 10, '+10', V.C.fill2]);
+    return T({ prompt: `${M} − ${b} = ? + ? = ?`, sub: `Räkna upp från ${b} till ${M} på tallinjen.`, answer: M - b, tag: 'skillnad',
+      eq: [`${M} − ${b}`, '=', 0, '+', 1, '=', 2],
+      parts: [{ answer: p1, hint: `Från ${b} upp till helt tiotal (${up})` }, { answer: p2, hint: `Tiohopp från ${up} till ${M}` }, { answer: M - b, hint: `Lägg ihop hoppen: ${p1} + ${p2}` }],
+      scene: `Mix försökte ta bort ${b} saker en och en och höll på hela dagen! 😴 Det går snabbare att se det som en skillnad: hoppa från ${b} upp till ${M}.`,
+      steps: [{ text: `Först ${p1} upp till ${up}, sedan tiohopp till ${M}.`, visual: V.numberLine({ min: b - 2, max: M + 2, labels: [b, M], hops, sum: [[p1, V.C.fill], [p2, V.C.fill2]] }) }, { text: `${M} − ${b} = ${p1} + ${p2} = ${M - b}.` }] });
+  }
+
   // ---------- 2. Plus och minus ----------
   const a2 = [
     [
@@ -115,16 +142,20 @@
         steps: [{ text: `Först ${a - 10} ner till 10, sedan ${b - (a - 10)} till.`, visual: V.numberLine({ min: a - b - 1, max: a + 1, labels: [a], hops: [[a, 10, '−' + (a - 10)], [10, a - b, '−' + (b - a + 10)]] }) }, { text: `Svaret är ${a - b}.` }] }); },
       () => { const a = R(1, 8) * 10, b = R(1, (10 - a / 10)) * 10, op = Math.random() < .5; const ans = op ? a + b : (a + b) - b; const q = op ? `${a} + ${b}` : `${a + b} − ${b}`; return T({ prompt: `${q} = ?`, answer: ans, tag: 'tiotalsplus', visual: op ? V.bundles(0, a / 10, 0) + '<span class="plus">+</span>' + V.bundles(0, b / 10, 0) : V.bundles(0, (a + b) / 10, 0),
         scene: `Mix räknade tiokronorna som enkronor och trodde att hen var fattig. Men tior är ju värda tio var! 💰 Räkna buntarna: ${op ? `${a / 10} + ${b / 10}` : `${(a + b) / 10} − ${b / 10}`} buntar.`,
-        steps: [{ text: `Räkna tiorna: 10, 20, 30 …`, visual: V.bundles(0, (a + b) / 10, 0, true) }, { text: `${op ? `${tior(a / 10)} + ${tior(b / 10)}` : `${tior((a + b) / 10)} − ${tior(b / 10)}`} = ${tior(ans / 10)}.` }, { text: `${tior(ans / 10)} = ${ans}.` }] }); }
+        steps: [{ text: `Räkna tiorna: 10, 20, 30 …`, visual: V.bundles(0, (a + b) / 10, 0, true) }, { text: `${op ? `${tior(a / 10)} + ${tior(b / 10)}` : `${tior((a + b) / 10)} − ${tior(b / 10)}`} = ${tior(ans / 10)}.` }, { text: `${tior(ans / 10)} = ${ans}.` }] }); },
+      () => talsortPlus(false),
+      () => diffFrom()
     ],
     [
+      () => talsortPlus(true),
+      () => diffFrom(),
       () => { const a = R(15, 68), b = R(11, 89 - a); const ob = (a % 10) + (b % 10) < 10 ? b + (10 - (a % 10) - (b % 10)) : b; const B = Math.min(ob, 99 - a); return T({ prompt: `${a} + ${B} = ?`, answer: a + B, tag: 'plus2', visual: '',
         scene: `Mix lade ihop entalen men glömde flytta över tian. En tia blev ledsen och gick hem! 😢 Dela upp: först tiotalen, sedan entalen.`,
-        steps: [{ text: `${a} + ${Math.floor(B / 10) * 10} = ${a + Math.floor(B / 10) * 10}.`, visual: V.numberLine({ min: a - 2, max: a + B + 2, labels: [a], hops: [[a, a + Math.floor(B / 10) * 10, '+' + Math.floor(B / 10) * 10], [a + Math.floor(B / 10) * 10, a + B, '+' + B % 10]] }) }, { text: `Sedan + ${B % 10} = ${a + B}.` }] }); },
+        steps: [{ text: `Tiotal för sig: ${a - a % 10} + ${B - B % 10} = ${a - a % 10 + B - B % 10}. Ental för sig: ${a % 10} + ${B % 10} = ${a % 10 + B % 10}.`, visual: V.talsort(a, B) }, { text: `${a} + ${B} = ${a - a % 10 + B - B % 10} + ${a % 10 + B % 10} = ${a + B}.` }] }); },
       () => { const b = R(13, 48), a = R(b + 6, 95); let A = a; if (A % 10 >= b % 10) A = Math.min(99, A - (A % 10) + R(0, Math.max(0, b % 10 - 1))); if (A <= b) A = b + 11; const d = A - b; const up = Math.ceil(b / 10) * 10; const hops = []; let p = b; if (up > b && up <= A) { hops.push([b, up, '+' + (up - b)]); p = up; } const t = Math.floor((A - p) / 10) * 10; if (t > 0) { hops.push([p, p + t, '+' + t]); p += t; } if (A > p) hops.push([p, A, '+' + (A - p)]);
         return T({ prompt: `${A} − ${b} = ?`, answer: d, tag: 'minus2', visual: '',
         scene: `Mix försökte ta ${b % 10} kakor från en tallrik med ${A % 10} och tog ${A % 10} från ${b % 10} i stället. Kakorna protesterade! 🍪 Tänk minus som avståndet mellan talen på tallinjen.`,
-        steps: [{ text: `Hoppa från ${b} upp till ${A}.`, visual: V.numberLine({ min: b - 2, max: A + 2, labels: [], hops }) }, { text: `Lägg ihop hoppen: ${hops.map(h => h[2].slice(1)).join(' + ')} = ${d}.` }] }); },
+        steps: [{ text: `Hoppa från ${b} upp till ${A}.`, visual: V.numberLine({ min: b - 2, max: A + 2, labels: [], hops, sum: true }) }, { text: `Lägg ihop hoppen: ${hops.map(h => h[2].slice(1)).join(' + ')} = ${d}.` }] }); },
       () => { const a = R(21, 79), b = R(11, 99 - a), est = Math.round(a / 10) * 10 + Math.round(b / 10) * 10; const right = a + b; const wrong = [right + 10, right - 10, right + 100].filter(x => x > 0); return T({ prompt: `Vad blir ${a} + ${b}?`, sub: `Tänk först ungefär: ${Math.round(a / 10) * 10} + ${Math.round(b / 10) * 10}. Välj sedan rätt svar.`, choices: uniqChoices(right, wrong), answer: String(right), tag: 'plus2',
         scene: `Mix gissade på måfå och sa att det blev hundra till. Mix fick bära så många äpplen att armarna blev långa som spagetti! 🍝 Gör ett överslag: ungefär ${Math.round(a / 10) * 10} + ${Math.round(b / 10) * 10} = ${est}.`,
         steps: [{ text: `Avrunda: ${a} ≈ ${Math.round(a / 10) * 10}, ${b} ≈ ${Math.round(b / 10) * 10}. Ungefär ${est}.` }, { text: `Det svar som ligger närmast ${est} och slutar rätt är ${right}.` }] }); }
@@ -338,10 +369,18 @@
 
   function make(area, level) {
     // level 0..2
-    const t = pick(GEN[area][level])();
+    const gi = Math.floor(Math.random() * GEN[area][level].length);
+    const t = GEN[area][level][gi]();
     t.area = area; t.level = level; t.answer = String(t.answer);
+    t.gi = gi; t.type = `${area}.${level}.${t.tag || gi}.${gi}`; // uppgiftstyp för arbetsgången visa -> tillsammans -> själv
     t.key = t.prompt + '|' + t.answer;
     return t;
+  }
+  // Ett annat tal av samma typ, att visa som exempel första gången
+  function example(t) {
+    let e = null;
+    for (let k = 0; k < 12; k++) { e = GEN[t.area][t.level][t.gi](); if (e.prompt !== t.prompt) break; }
+    return e;
   }
   function makeSet(area, level, n, opts = {}) {
     const out = [], seen = new Set();
@@ -367,5 +406,5 @@
     return set;
   }
 
-  window.Tasks = { AREAS, LEVELS, TAGS, make, makeSet, startCheck, examSet, strategyTask };
+  window.Tasks = { AREAS, LEVELS, TAGS, make, example, makeSet, startCheck, examSet, strategyTask };
 })();

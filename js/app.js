@@ -97,31 +97,92 @@
   // ---------- Spela ----------
   let P = null; // aktuell session
   function startSession(mode, tasks, area, level) {
-    P = { mode, tasks, i: 0, area, level, attempt: 1, correct: 0, wrong: [], input: '', firstTryOk: 0 };
+    P = { mode, tasks, i: 0, area, level, attempt: 1, correct: 0, wrong: [], input: '', firstTryOk: 0, part: 0,
+      scaf: mode === 'practice' || mode === 'key', stage: null, shown: false };
     renderTask();
   }
 
   function renderTask() {
     document.body.classList.add('playing');
     const t = P.tasks[P.i];
+    // Arbetsgång: visa (animation direkt) -> tillsammans (mellanled med hjälp) -> själv
+    if (P.stage === null) {
+      P.stage = P.scaf && t.type && t.steps.length ? Store.skill(t.type).stage : 2;
+    }
+    // Visa-läget: ett annat tal av samma typ som exempel. "Hur gör jag?" visar hennes eget tal.
+    const ex = P.stage === 0 && t.gi !== undefined ? (P.example = P.example || Tasks.example(t)) : null;
+    const st = helpStep(t);
+    const showVis = P.shown && st.visual;
+    const parthint = t.parts ? (P.stage < 2 || P.shown ? `<div class="sub parthint">👉 ${t.parts[P.part].hint}</div>` : '<div class="sub parthint">💪 Skriv mellanleden själv</div>') : '';
     const title = P.mode === 'exam' ? `🏆 ${LV[P.level]}-prov` : P.mode === 'start' ? '🚀 Startkoll' : P.mode === 'key' ? '🔑 Nyckeluppgift' : `Öva ${LV[P.level]}`;
     const dots = P.tasks.map((_, k) => `<span class="dot ${k < P.i ? 'past' : k === P.i ? 'now' : ''}"></span>`).join('');
     app().innerHTML = `${topbar(P.mode === 'start' || P.mode === 'key' ? 'home' : 'area:' + P.area)}
       <div class="play">
         <div class="phead"><b>${title}</b><div class="dots">${dots}</div></div>
         <div class="qcol">
+          ${Speak.ok ? '<button class="speakbtn" id="speakbtn" aria-label="Läs upp frågan">🔊</button>' : ''}
+          ${P.scaf && t.steps.length ? `<div class="stagebadge s${P.stage}">${STAGE[P.stage]}</div>` : ''}
           ${t.kind === 'strategi' ? '<div class="tag big">💭 Hur kan man tänka?</div>' : ''}
-          <div class="prompt">${t.prompt}</div>
-          ${t.sub ? `<div class="sub">${t.sub}</div>` : ''}
-          ${t.visual ? `<div class="visual">${t.visual}</div>` : ''}
-          ${P.mode !== 'exam' && t.steps.length ? '<button class="btn ghost howbtn" id="howbtn">💡 Hur gör jag?</button>' : ''}
-          <div id="hintbox"></div>
+          ${t.parts ? eqHtml(t) : `<div class="prompt">${t.prompt}</div>`}
+          ${t.parts ? parthint : t.sub ? `<div class="sub">${t.sub}</div>` : ''}
+          ${showVis ? `<div class="visual" id="mainvis">${st.visual}</div>` : t.visual ? `<div class="visual">${t.visual}</div>` : ''}
+          ${P.mode !== 'exam' && P.mode !== 'start' && !P.shown && t.steps.length ? `<button class="btn ghost howbtn ${P.stage === 1 ? 'pulse' : ''}" id="howbtn">💡 Hur gör jag?</button>` : ''}
+          <div id="hintbox">${P.shown ? helpCard(st) : ex ? `<div class="card soft hint-steps exrow">${mix('think', 36)}<div><b>Kom ihåg exemplet!</b> <button class="btn ghost" id="exagain">👀 Visa exemplet igen</button></div></div>` : P.stage === 1 && !t.parts ? togetherTip(t) : ''}</div>
         </div>
         <div class="answer ${t.choices ? 'has-choices' : 'has-keypad'}">${t.choices ? choicesHtml(t) : keypadHtml()}</div>
       </div>
       <div id="feedback"></div>`;
     bindAnswer(t);
+    // Talsyntes: 🔊 läser frågan. Automatisk uppläsning kan slås på i föräldravyn.
+    const sayQ = () => Speak.say(t.parts ? `${t.eq[0]}. ${t.parts[P.part].hint}` : `${t.prompt}. ${t.sub || ''}`);
+    const sb = $('#speakbtn'); if (sb) sb.onclick = sayQ;
+    if (Store.s.tts && !(P.stage === 0 && P.example && !P.exShown) && P.saidFor !== P.i + '.' + P.part) { P.saidFor = P.i + '.' + P.part; setTimeout(sayQ, 250); }
+    app().querySelectorAll('.hint-steps').forEach(c => addSay(c));
+    // Animationen spelas bara första gången, sedan står bilden still (t.ex. när nästa ruta fylls i)
+    if (P.played) app().querySelectorAll('#mainvis, #hintbox .visual').forEach(v => {
+      v.classList.add('still'); const g = v.querySelector('svg'); if (g && g.pauseAnimations) { g.pauseAnimations(); g.setCurrentTime(60); }
+    });
+    if (P.shown) P.played = true;
+    if (ex) { const ea = $('#exagain'); if (ea) ea.onclick = () => openExample(ex); if (!P.exShown) { P.exShown = true; openExample(ex); } }
+    bindReplay(app());
   }
+  // Liten 🔊 i ett kort som läser kortets text
+  function addSay(card) {
+    if (!Speak.ok || card.querySelector('.saybtn')) return;
+    const b = document.createElement('button'); b.className = 'saybtn'; b.textContent = '🔊'; b.setAttribute('aria-label', 'Läs upp');
+    b.onclick = () => { const c = card.cloneNode(true); c.querySelectorAll('svg,button').forEach(x => x.remove()); Speak.say(c.innerHTML); };
+    card.appendChild(b);
+  }
+  const STAGE = ['👀 Titta först', '🤝 Vi gör tillsammans', '💪 Själv'];
+  const helpStep = t => t.steps.find(x => x.visual) || t.steps[0] || {};
+  // Visa-läget: ett annat tal av samma typ visas som exempel i en stor ruta, sedan provar hon själv
+  function openExample(ex) {
+    const st = helpStep(ex), last = ex.steps[ex.steps.length - 1];
+    const text = last && last !== st && ex.steps.length > 1 ? `${st.text} ${last.text}` : st.text;
+    const fb = $('#feedback');
+    fb.innerHTML = `<div class="card example">${mix('happy', 70)}<div><h3>👀 Titta först! Så här gör man</h3>
+      <p class="exq"><b>Exempel:</b> ${ex.eq ? ex.eq[0] : ex.prompt}</p>
+      ${st.visual ? `<div class="visual replayable">${st.visual}</div><button class="btn ghost replay">▶ Visa igen</button>` : ''}
+      <p>${text}</p><button class="btn primary big" id="extry">💪 Nu provar jag!</button></div></div>`;
+    bindReplay(fb); addSay(fb.querySelector('.card'));
+    if (Store.s.tts) Speak.say(`Titta först. Exempel: ${ex.eq ? ex.eq[0] : ex.prompt}. ${text}`);
+    $('#extry').onclick = () => { fb.innerHTML = ''; Speak.stop(); const sb = $('#speakbtn'); if (Store.s.tts && sb) sb.click(); };
+  }
+  function helpCard(st) {
+    const head = '';
+    return st.visual ? `<div class="card soft hint-steps">${mix('think', 44)}<div>${head}${st.text} <button class="btn ghost replay" data-target="#mainvis">▶ Visa igen</button></div></div>`
+      : `<div class="card soft hint-steps">${mix('think', 44)}<div>${head}${st.text || ''}</div></div>`;
+  }
+  // Tillsammans utan rutor: visa första tankesteget, om det inte avslöjar svaret
+  function togetherTip(t) {
+    const txt = (t.steps[0] || {}).text || '';
+    if (!txt || new RegExp('(^|[^0-9])' + String(t.answer).replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^0-9]|$)').test(txt.replace(/<[^>]+>/g, ''))) return '';
+    return `<div class="card soft hint-steps together">${mix('happy', 40)}<div><b>Tänk så här:</b> ${txt}</div></div>`;
+  }
+  // Uppgift med mellanled: 45 + 27 = [60] + [12] = [72], en ruta i taget
+  const eqHtml = t => `<div class="prompt eq">${t.eq.map(x => typeof x === 'number'
+    ? (x < P.part ? `<span class="ebox done">${t.parts[x].answer}</span>` : x === P.part ? '<span class="ebox now">?</span>' : '<span class="ebox"></span>')
+    : `<span>${x}</span>`).join(' ')}</div>`;
   const choicesHtml = t => `<div class="choices">${t.choices.map(c => `<button class="btn choice" data-choice="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
   const keypadHtml = () => `<div class="display" id="disp">${P.input || '&nbsp;'}</div>
     <div class="keypad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(n => `<button class="key" data-key="${n}">${n}</button>`).join('')}
@@ -130,25 +191,9 @@
   function bindAnswer(t) {
     const hb = $('#howbtn');
     if (hb) hb.onclick = () => {
-      // Fråga först om hon vill ha hjälp (1 bambu i stället för 2)
-      $('#feedback').innerHTML = `<div class="card ask">${mix('think', 90)}<div><h3>Vill du ha hjälp?</h3>
-        <p class="bamboo-choice"><span>Själv: <b>2 🎋</b></span><span>Med hjälp: <b>1 🎋</b></span></p>
-        <button class="btn primary big" id="yeshelp">💡 Ja, visa hur</button><button class="btn big" id="nohelp">💪 Nej, jag försöker själv</button></div></div>`;
-      $('#nohelp').onclick = () => { $('#feedback').innerHTML = ''; };
-      $('#yeshelp').onclick = () => {
-        $('#feedback').innerHTML = '';
-        P.hinted = true; hb.remove();
-        const st = t.steps.find(x => x.visual) || t.steps[0];
-        const mainVis = app().querySelector('.qcol .visual');
-        if (st.visual && mainVis) {
-          // Animationen spelas stort i uppgiftens egen bild
-          mainVis.innerHTML = st.visual; mainVis.id = 'mainvis';
-          $('#hintbox').innerHTML = `<div class="card soft hint-steps">${mix('think', 44)}<div>${st.text} <button class="btn ghost replay" data-target="#mainvis">▶ Visa igen</button></div></div>`;
-        } else {
-          $('#hintbox').innerHTML = `<div class="card soft hint-steps">${mix('think', 44)}<div>${st.text}${st.visual ? `<div class="visual small replayable">${st.visual}</div><button class="btn ghost replay">▶ Visa igen</button>` : ''}</div></div>`;
-        }
-        bindReplay($('#hintbox'));
-      };
+      // Hjälp kostar inget: alltid 2 bambu. Animationen spelas stort i uppgiftens egen bild.
+      P.hinted = true; P.shown = true; P.played = false;
+      const keep = P.attempt; renderTask(); P.attempt = keep;
     };
     app().querySelectorAll('[data-choice]').forEach(b => b.onclick = () => check(t, b.dataset.choice));
     app().querySelectorAll('[data-key]').forEach(b => b.onclick = () => {
@@ -165,24 +210,34 @@
   function bindReplay(root) {
     root.querySelectorAll('.replay').forEach(b => b.onclick = () => {
       const v = b.dataset.target ? $(b.dataset.target) : b.previousElementSibling; if (!v) return;
-      const html = v.innerHTML; v.innerHTML = ''; requestAnimationFrame(() => { v.innerHTML = html; });
+      const html = v.innerHTML; v.innerHTML = ''; v.classList.remove('still'); requestAnimationFrame(() => { v.innerHTML = html; });
     });
   }
 
   function lockAnswer() { app().querySelectorAll('.answer button').forEach(b => b.disabled = true); }
 
   function check(t, given) {
-    const ok = String(given).trim() === t.answer;
-    if (P.hinted && P.attempt === 1) P.attempt = 1.5; // hjälp = 1 bambu i stället för 2
+    const target = t.parts ? String(t.parts[P.part].answer) : t.answer;
+    const ok = String(given).trim() === target;
+    if (ok && t.parts && P.part < t.parts.length - 1) {
+      // Rätt mellanled: fyll i rutan och gå vidare till nästa
+      P.part++; P.input = '';
+      const keep = P.attempt, hinted = P.hinted; renderTask(); P.attempt = keep; P.hinted = hinted;
+      const done = app().querySelectorAll('.ebox.done'); const last = done[done.length - 1]; if (last) last.classList.add('justdone');
+      return;
+    }
+    if (P.hinted && P.attempt === 1) P.attempt = 1.5; // räknas inte som "helt själv" i statistiken
     lockAnswer();
     const fb = $('#feedback');
     if (ok) {
       if (P.attempt === 1) P.firstTryOk++;
       P.correct++;
-      Store.logAnswer(t, true, P.attempt === 1, P.mode);
-      const won = P.attempt === 1 ? 2 : 1;
+      // Alltid 2 bambu. Bonus när hon klarar ett tal helt själv (själv-läget, första försöket, utan hjälp).
+      const bonus = P.scaf && P.stage === 2 && P.attempt === 1 && !P.hinted ? 1 : 0;
+      Store.logAnswer(t, true, P.attempt === 1, P.mode, 2 + bonus);
+      skillResult(t, true);
       fb.innerHTML = `<div class="card good celebrate">${mix('party', 110)}<div><div class="praise">${pick(PRAISE)}</div>
-        <div class="won">+${won} ${'🎋'.repeat(won)}</div><p>${mascot()} har nu <b>${Store.s.stars}</b> bambu!</p></div></div>`;
+        <div class="won">+2 🎋🎋${bonus ? ' <span class="bonus">+1 bonus! 💪 Helt själv</span>' : ''}</div><p>${mascot()} har nu <b>${Store.s.stars}</b> bambu!</p></div></div>`;
       const burst = document.createElement('div'); burst.className = 'burst';
       for (let i = 0; i < 14; i++) { const e = document.createElement('span'); e.textContent = pick(['🎋', '✨', '⭐', '🐼']); e.style.setProperty('--a', (i / 14 * 360) + 'deg'); burst.appendChild(e); }
       fb.appendChild(burst);
@@ -200,6 +255,7 @@
       fb.innerHTML = `<div class="card soft">${mix('oops', 70)}<p>Oj! Den tittar vi på efter provet.</p></div>`;
       setTimeout(next, 1300); return;
     }
+    skillResult(t, false);
     if (P.attempt < 2) {
       Store.logAnswer(t, false, true, P.mode);
       P.attempt = 2; P.input = '';
@@ -207,7 +263,8 @@
       fb.innerHTML = `<div class="card scene">${mix('oops', 100)}<div><h3>Hoppsan!</h3><p>${nm(t.scene)}</p>
         ${sv ? `<div class="visual small replayable">${sv}</div><button class="btn ghost replay">▶ Visa igen</button>` : ''}
         <div><button class="btn primary big" id="retry">Försök igen</button></div></div></div>`;
-      bindReplay(fb);
+      bindReplay(fb); addSay(fb.querySelector('.card'));
+      if (Store.s.tts) Speak.say(nm(t.scene));
       $('#retry').onclick = () => { const keepAttempt = P.attempt; renderTask(); P.attempt = keepAttempt; };
       return;
     }
@@ -220,7 +277,7 @@
     // Tredje fel: visa svaret och lägg till en liknande uppgift
     Store.logAnswer(t, false, false, P.mode);
     P.wrong.push(t);
-    fb.innerHTML = `<div class="card scene">${mix('think', 80)}<div><p>Svaret är <b>${esc(t.answer)}</b>. Vi tar en liknande uppgift lite senare!</p>
+    fb.innerHTML = `<div class="card scene">${mix('think', 80)}<div><p>Svaret är <b>${esc(target)}</b>${t.parts ? ` (${t.steps[t.steps.length - 1].text})` : ''}. Vi tar en liknande uppgift lite senare!</p>
       <button class="btn primary" id="cont">Fortsätt</button></div></div>`;
     P.tasks.push(Tasks.make(t.area, t.level));
     $('#cont').onclick = next;
@@ -233,6 +290,7 @@
     const last = k >= st.length - 1;
     fb.innerHTML = `<div class="card steps">${mix('think', 80)}<div><h3>Vi gör det tillsammans, steg för steg</h3><ol>${shown}</ol>
       <button class="btn primary" id="stepbtn">${last ? 'Nu skriver jag svaret!' : 'Nästa steg →'}</button></div></div>`;
+    addSay(fb.querySelector('.card'));
     $('#stepbtn').onclick = () => {
       if (!last) return showSteps(t, k + 1);
       const keep = P.attempt; renderTask(); P.attempt = keep;
@@ -240,8 +298,26 @@
     };
   }
 
+  // Uppdatera arbetsgången för uppgiftstypen. 2 fel i rad = ett steg tillbaka.
+  function skillResult(t, ok) {
+    if (!P.scaf || !t.type || !t.steps.length) return;
+    const sk = Store.skill(t.type);
+    if (ok) {
+      if (P.counted) return; P.counted = true;
+      sk.miss = 0;
+      const clean = P.attempt === 1;
+      if (sk.stage === 0) { sk.stage = 1; sk.ok = 0; sk.clean = 0; }
+      else if (sk.stage === 1) { sk.ok++; if (clean) sk.clean = (sk.clean || 0) + 1; if (sk.clean >= 2 || sk.ok >= 3) sk.stage = 2; }
+    } else {
+      sk.miss++;
+      if (sk.miss >= 2) { sk.stage = Math.max(0, sk.stage - 1); sk.ok = 0; sk.clean = 0; sk.miss = 0; }
+    }
+    Store.save();
+  }
+
   function next() {
-    P.i++; P.attempt = 1; P.input = ''; P.hinted = false;
+    Speak.stop();
+    P.i++; P.attempt = 1; P.input = ''; P.hinted = false; P.part = 0; P.stage = null; P.shown = false; P.played = false; P.counted = false; P.example = null; P.exShown = false;
     if (P.i < P.tasks.length) renderTask(); else finish();
   }
 
@@ -387,6 +463,9 @@
     if (tab === 'settings') body = `<h3>Inställningar för ${kidName()}</h3>
       <label class="field">Pandans namn (${kidName()} får döpa den)<input id="mname" value="${esc(s.mascot || '')}" placeholder="Mix"></label>
       <button class="btn primary" id="savename">Spara namn</button>
+      <h3>Uppläsning</h3><p class="hint">🔊-knappen finns alltid vid frågan. Med automatisk uppläsning läses varje fråga och förklaring upp direkt.</p>
+      <label class="check"><input type="checkbox" id="ttsauto" ${s.tts ? 'checked' : ''}> Läs upp frågorna automatiskt</label>
+      <button class="btn" id="ttstest">🔊 Testa rösten</button>
       <h3>Säkerhetskopia</h3><p class="hint">Allt sparas bara på den här plattan. Spara en kopia ibland, särskilt innan du rensar webbläsaren.</p>
       <button class="btn" id="exp">⬇️ Ladda ner kopia</button>
       <label class="btn">⬆️ Läs in kopia<input type="file" id="imp" accept=".json" hidden></label>
@@ -399,6 +478,8 @@
     const on = (id, f) => { const e = $('#' + id); if (e) e.onclick = f; };
     on('saveprize', () => { app().querySelectorAll('[data-prize]').forEach(i => s.prizes[+i.dataset.prize] = i.value.trim()); Store.save(); parent('prizes'); });
     app().querySelectorAll('[data-given]').forEach(c => c.onchange = () => { s.earned[+c.dataset.given].given = c.checked; Store.save(); });
+    const ta = $('#ttsauto'); if (ta) ta.onchange = () => { s.tts = ta.checked; Store.save(); };
+    on('ttstest', () => { if (!Speak.say('Hej! 45 + 27 = 60 + 12 = 72. Bra jobbat!')) alert('Den här webbläsaren saknar talsyntes.'); });
     on('savename', () => { s.mascot = $('#mname').value.trim(); Store.save(); parent('settings'); });
     on('exp', () => { const b = new Blob([Store.exportData()], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `matte-kopia-${Store.today()}.json`; a.click(); });
     const imp = $('#imp'); if (imp) imp.onchange = () => { const f = imp.files[0]; if (!f) return; f.text().then(t => { try { Store.importData(t); alert('Kopian är inläst.'); parent('overview'); } catch (e) { alert('Filen gick inte att läsa.'); } }); };

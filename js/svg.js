@@ -65,20 +65,39 @@
         s += `<text x="${X(v)}" y="${y + 32}" text-anchor="middle" font-size="18" fill="${C.ink}">${v}</text>`;
     }
     const hops = o.hops || [], dt = Math.min(.9, 6 / Math.max(1, hops.length));
-    hops.forEach(([a, b, t], i) => {
-      const xa = X(a), xb = X(b), mid = (xa + xb) / 2, hgt = 20 + Math.min(40, Math.abs(xb - xa) / 4);
-      const col = i % 2 ? C.fill2 : C.fill, d0 = (.3 + i * dt).toFixed(2), d1 = (.3 + i * dt + dt * .7).toFixed(2);
+    let rider = '', sum = [], H = 110;
+    hops.forEach(([a, b, t, c], i) => {
+      const xa = X(a), xb = X(b), mid = (xa + xb) / 2, hgt = 20 + Math.min(28, Math.abs(xb - xa) / 4);
+      const col = c || (i % 2 ? C.fill2 : C.fill), d0 = (.3 + i * dt).toFixed(2), d1 = (.3 + i * dt + dt * .7).toFixed(2);
       s += `<path class="draw" pathLength="1" style="animation-delay:${d0}s" d="M${xa},${y - 4} Q${mid},${y - hgt * 2} ${xb},${y - 4}" fill="none" stroke="${col}" stroke-width="4"/>`;
       s += `<circle class="pop" style="animation-delay:${d1}s" cx="${xb}" cy="${y - 4}" r="5" fill="${col}"/>`;
       s += `<text class="pop" style="animation-delay:${d1}s" x="${mid}" y="${y - hgt - 6}" text-anchor="middle" font-size="16" font-weight="bold" fill="${col}">${t}</text>`;
       s += `<text class="pop" style="animation-delay:${d1}s" x="${xb}" y="${y + 32}" text-anchor="middle" font-size="16" fill="${C.ink}">${b}</text>`;
       if (i === 0) s += `<text x="${xa}" y="${y + 32}" text-anchor="middle" font-size="16" fill="${C.ink}">${a}</text>`;
+      // Pandan skuttar med i varje hopp (SMIL, så den följer bågen)
+      if (o.rider !== false) {
+        if (i === 0) rider += `<animateMotion begin="0s" dur="0.01s" fill="freeze" path="M${xa},${y - 20} L${xa},${y - 20}"/>`;
+        rider += `<animateMotion begin="${d0}s" dur="${(dt * .7).toFixed(2)}s" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines=".4 0 .6 1" path="M${xa},${y - 20} Q${mid},${y - hgt * 2 - 18} ${xb},${y - 20}"/>`;
+      }
+      if (o.sum) sum.push([String(t).replace('+', ''), col, d1]);
     });
+    if (o.rider !== false && hops.length) s += `<g>${miniPanda(0, 0, 13)}${rider}</g>`;
+    if (Array.isArray(o.sum) && sum.length) { const f = sum[0][2], l = sum[sum.length - 1][2]; sum = o.sum.map(([v, c], i) => [String(v), c, i ? l : f]); }
+    if (sum.length) {
+      // Hoppen samlas till en summa under linjen: 8 + 10 + 10 + 10 = 38
+      H = 150; const total = hops.reduce((n, [a, b]) => n + Math.abs(b - a), 0);
+      const parts = []; sum.forEach(([v, col, d], i) => { if (i) parts.push(['+', C.ink, d]); parts.push([v, col, d]); });
+      parts.push(['=', C.ink, (+sum[sum.length - 1][2] + .5).toFixed(2)], [String(total), C.green, (+sum[sum.length - 1][2] + .6).toFixed(2)]);
+      const w = parts.map(([v]) => v.length * 12 + 14), tw = w.reduce((n, x) => n + x, 0);
+      let x = W / 2 - tw / 2;
+      parts.forEach(([v, col, d], i) => { s += `<text class="pop" style="animation-delay:${d}s" x="${x + w[i] / 2}" y="${y + 70}" text-anchor="middle" font-size="22" font-weight="bold" fill="${col}">${v}</text>`; x += w[i]; });
+      s += `<rect class="pop" style="animation-delay:${parts[parts.length - 1][2]}s" x="${x - w[w.length - 1] - 2}" y="${y + 48}" width="${w[w.length - 1] + 4}" height="30" rx="8" fill="none" stroke="${C.green}" stroke-width="3"/>`;
+    }
     if (o.arrow !== undefined) {
       const xa = X(o.arrow);
       s += `<path d="M${xa},${y - 14} l-10,-22 h20 z" fill="${C.purple}"/>`;
     }
-    return wrap(W, 110, s, 'wide');
+    return wrap(W, H, s, 'wide');
   }
 
   // Rutnät rows x cols
@@ -167,6 +186,52 @@
     }
     for (let i = 0; i < n % 5; i++) { tot++; s += `<g class="pop" style="animation-delay:${(.3 + k++ * .5).toFixed(2)}s"><line x1="${x}" y1="10" x2="${x}" y2="60" stroke="${C.ink}" stroke-width="4"/>${i === n % 5 - 1 ? `<text x="${x}" y="88" text-anchor="middle" font-size="18" font-weight="bold" fill="${C.green}">${tot}</text>` : ''}</g>`; x += 16; }
     return wrap(x + 10, 96, s);
+  }
+
+  // Talsort för sig: tiotal ihop och ental ihop (skolans metod 45 + 27 = 60 + 12 = 72)
+  function talsort(a, b) {
+    // 1) Talen byggs med buntar (tiotal) och pinnar (ental). 2) Undre raden glider upp: tiotal till tiotal, ental till ental.
+    // 3) Blir det 10 ental eller fler ringas tio in = 1 tiotal. 4) Mellanledet skrivs: 45 + 27 = 60 + 12 = 72.
+    const ta = Math.floor(a / 10), oa = a % 10, tb = Math.floor(b / 10), ob = b % 10;
+    const W = 520, TX = 64, TS = 21, OX = 286, OS = 11, rowY = [18, 78];
+    const D = v => `animation-delay:${v.toFixed(2)}s`;
+    let s = `<text x="${TX + 95}" y="12" text-anchor="middle" font-size="13" fill="#667">tiotal</text><text x="${OX + 100}" y="12" text-anchor="middle" font-size="13" fill="#667">ental</text>`;
+    s += `<line x1="272" y1="14" x2="272" y2="132" stroke="#cbd5cf" stroke-width="2" stroke-dasharray="5 4"/>`;
+    const bundle = (x, y, col) => { let r = ''; for (let i = 0; i < 5; i++) r += `<rect x="${x + i * 3.2}" y="${y}" width="2.4" height="46" fill="${col}"/>`; return r + `<rect x="${x - 2}" y="${y + 19}" width="20" height="6" rx="2" fill="#2b2d42"/>`; };
+    let t = .3;
+    [[a, ta, oa, C.fill], [b, tb, ob, C.fill2]].forEach(([n, tt, o, col], r) => {
+      const y = rowY[r];
+      s += `<text class="pop" style="${D(t)}" x="6" y="${y + 32}" font-size="22" font-weight="bold" fill="${col}">${n}</text>`;
+      for (let i = 0; i < tt; i++) { const mv = r ? `class="mv" style="--dx:${ta * TS}px;--dy:${rowY[0] - rowY[1]}px;${D(0)}"` : ''; s += `<g ${mv} data-m="t"><g class="pop" style="${D(t += .15)}">${bundle(TX + i * TS, y, col)}</g></g>`; }
+      for (let i = 0; i < o; i++) { const mv = r ? `class="mv" style="--dx:${oa * OS}px;--dy:${rowY[0] - rowY[1]}px;${D(0)}"` : ''; s += `<g ${mv} data-m="o"><rect class="pop" style="${D(t += .09)}" x="${OX + i * OS}" y="${y}" width="4" height="46" rx="1" fill="${col}"/></g>`; }
+    });
+    const tMerge = t + .6;
+    s = s.replace(/animation-delay:0\.00s/g, `animation-delay:${tMerge.toFixed(2)}s`);
+    let t2 = tMerge + .8;
+    s += `<text class="pop" style="${D(t2)}" x="${TX + 95}" y="${rowY[1] + 34}" text-anchor="middle" font-size="20" font-weight="bold" fill="${C.ink}">${ta * 10} + ${tb * 10} = ${(ta + tb) * 10}</text>`;
+    t2 += .7;
+    s += `<text class="pop" style="${D(t2)}" x="${OX + 100}" y="${rowY[1] + 34}" text-anchor="middle" font-size="20" font-weight="bold" fill="${C.ink}">${oa} + ${ob} = ${oa + ob}</text>`;
+    if (oa + ob >= 10) {
+      t2 += .7;
+      s += `<rect class="draw" pathLength="1" style="${D(t2)}" x="${OX - 5}" y="${rowY[0] - 5}" width="${10 * OS + 4}" height="56" rx="12" fill="none" stroke="${C.green}" stroke-width="3" stroke-dasharray="1"/>`;
+      s += `<text class="pop" style="${D(t2 + .5)}" x="${OX + 52}" y="${rowY[0] + 72}" text-anchor="middle" font-size="14" font-weight="bold" fill="${C.green}">10 ental = 1 tiotal</text>`;
+      t2 += .4;
+    }
+    t2 += .8;
+    const fin = `${a} + ${b} = ${(ta + tb) * 10} + ${oa + ob} = ${a + b}`;
+    s += `<rect class="pop" style="${D(t2)}" x="${W / 2 - fin.length * 6.6 - 14}" y="160" width="${fin.length * 13.2 + 28}" height="40" rx="12" fill="#e7f6ef"/>`;
+    s += `<text class="pop" style="${D(t2)}" x="${W / 2}" y="188" text-anchor="middle" font-size="24" font-weight="bold" fill="${C.green}">${fin}</text>`;
+    s += sparkles(W / 2, 180, fin.length * 7 + 30, t2 + .3);
+    return wrap(W, 206, s);
+  }
+  // Små stjärnor som poppar runt ett resultat
+  function sparkles(cx, cy, rx, t) {
+    let s = '';
+    [[-1, -.9], [1, -.8], [-1.05, .5], [1.05, .6], [-.4, -1.2], [.45, -1.15]].forEach(([dx, dy], i) => {
+      const x = cx + dx * rx, y = cy + dy * 18;
+      s += `<path class="pop" style="animation-delay:${(t + i * .08).toFixed(2)}s" d="M${x},${y - 8} L${x + 2.5},${y - 2.5} L${x + 8},${y} L${x + 2.5},${y + 2.5} L${x},${y + 8} L${x - 2.5},${y + 2.5} L${x - 8},${y} L${x - 2.5},${y - 2.5} Z" fill="${C.yellow}" stroke="#e0a800" stroke-width="1"/>`;
+    });
+    return s;
   }
 
   // Liten panda (för dela-ut-bilder)
@@ -374,5 +439,5 @@
     return wrap(n * u + 20, n * u + 20, s);
   }
 
-  window.Vis = { clockAnim, rulerAnim, balanceAnim, pizzaAnim, barsDiff, tallyAnim, fillAnim, share, dotsAnim, miniPanda, tenFrames, bundles, numberLine, grid, groups, balance, pizza, dots, clock, ruler, bars, shape, twoBars, tally, robotGrid, C };
+  window.Vis = { talsort, clockAnim, rulerAnim, balanceAnim, pizzaAnim, barsDiff, tallyAnim, fillAnim, share, dotsAnim, miniPanda, tenFrames, bundles, numberLine, grid, groups, balance, pizza, dots, clock, ruler, bars, shape, twoBars, tally, robotGrid, C };
 })();
