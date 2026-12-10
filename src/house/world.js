@@ -36,11 +36,12 @@ export let root;
 
 // ---------- Väggar ----------
 // En vägg längs x (z fast) kan bli genomskinlig när den står mellan kameran och pandan.
+let floorTag = ''; // 'u:' när övervåningen byggs
 function wall(x1, z1, x2, z2, { gaps = [], wins = [], outer = false, frontDoor = null } = {}) {
   const alongX = z1 === z2;
   const len = alongX ? x2 - x1 : z2 - z1;
-  const key = alongX ? `w:${z1}:${x1}` : 'static';
-  if (alongX) fades[key] = { x1, x2, z: z1, mats: [], op: 1 };
+  const key = alongX ? `${floorTag}w:${z1}:${x1}` : 'static';
+  if (alongX) fades[key] = { x1, x2, z: z1, mats: [], op: 1, lvl: floorTag ? 1 : 0 };
   setBucket(key);
   const at = (u, y, w, h, d, c) => alongX ? B(staging, w, h, d, c, x1 + u, y, z1) : B(staging, d, h, w, c, x1, y, z1 + u);
   const pts = [0, ...gaps.flatMap(([c, w]) => [c - w / 2, c + w / 2]), len];
@@ -365,10 +366,107 @@ function hallen() {
   floor(11, 21, -4, 4, TM('parkett'), 2.4);
   rug(16, 0.3, 1.5, 5.2, 'randMatta');
   place(11.35, 2.4, Math.PI / 2, 1.2, 0.4, g => { B(g, 1.2, 0.05, 0.38, WOOD, 0, 0.8, 0); B(g, 0.05, 0.8, 0.35, WOOD, -0.55, 0, 0); B(g, 0.05, 0.8, 0.35, WOOD, 0.55, 0, 0); C(g, 0.1, 0.12, 0.3, 0x8ecae6, 0.3, 0.85, 0, 10); C(g, 0.15, 0.22, 0.2, M(0xfff3c4, { emissive: 0x5a4a20 }), 0.3, 1.15, 0, 12); });
-  picture(13.4, 1.3, -3.88, 0, 1); picture(18.6, 1.3, -3.88, 0, 3);
-  picture(20.88, 1.3, -2.4, -Math.PI / 2, 2, 0.6, 0.45);
-  plant(20.3, -3.3, true); plant(11.7, -3.3);
+  picture(13.4, 1.3, -3.88, 0, 1);
+  plant(11.7, -3.3);
+  stairs();
   bamboo(20.3, 3.2);
+}
+// Trappa till övervåningen längs hallens norra vägg (uppåt mot väster)
+export const UP_Y = 2.8;
+function stairs() {
+  for (let i = 0; i < 8; i++) B(staging, 0.4, 0.35 * (i + 1), 1.0, i % 2 ? 0xd8b98a : 0xcfae7c, 20.6 - i * 0.4, 0, -3.42);
+  for (let i = 0; i <= 8; i += 2) C(staging, 0.025, 0.025, 0.9, 0xffffff, 20.6 - Math.min(i, 7) * 0.4, 0.35 * (Math.min(i, 7) + 1), -2.95, 6);
+  const rail = mesh(new BoxGeometry(3.75, 0.06, 0.07), 0x8c7a66, 19.2, 2.47, -2.95); rail.rotation.z = -Math.atan2(2.45, 2.8);
+  solid(17.6, 20.85, -3.95, -2.88);
+  addInteractive('stairs', 20.45, -2.35, null, { r: 0.55, up: true });
+}
+// ---------- Övervåningen (ett stort pris) ----------
+// Byggs i en egen grupp som ligger på höjden UP_Y. Allt som skapas här märks med lvl = 1.
+const ROOMS_UP = [
+  { name: 'Sovrummet', icon: '🛏️', color: '#b388eb', x: 11, z: 8, ax: -1, az: 0 },
+  { name: 'Biblioteket', icon: '📚', color: '#2a9d8f', x: 11, z: 0, ax: -1, az: 0 },
+  { name: 'Lekloftet', icon: '🎈', color: '#ff8fab', x: 21, z: 8, ax: 1, az: 0 },
+  { name: 'Musikrummet', icon: '🎵', color: '#f4a261', x: 21, z: 0, ax: 1, az: 0 },
+  { name: 'Takterrassen', icon: '🔭', color: '#4ea8de', x: 15.25, z: -4, ax: 0, az: -1 },
+];
+export function buildUpstairs(group, labelFn) {
+  const saveRoot = root; root = group; floorTag = 'u:';
+  const s0 = solids.length, i0 = interactives.length;
+  // Bjälklag med trapphål
+  const slab = (x1, x2, z1, z2) => B(staging, x2 - x1, 0.2, z2 - z1, 0xe8dcc8, (x1 + x2) / 2, -0.2, (z1 + z2) / 2);
+  slab(-0.15, 32.15, -2.88, 12.15); slab(-0.15, 17.6, -12.15, -2.88); slab(20.85, 32.15, -12.15, -2.88); slab(17.6, 20.85, -12.15, -3.95);
+  // Golv
+  floor(0, 11, 4, 12, TM('ljusParkett'), 2.4); floor(0, 11, -4, 4, TM('parkett'), 2.4);
+  floor(11, 21, -2.88, 12, TM('parkett'), 2.4); floor(11, 17.6, -4, -2.88, TM('parkett'), 2.4);
+  floor(21, 32, 4, 12, TM('rutor'), 1.2); floor(21, 32, -4, 4, TM('ljusParkett'), 2.4);
+  floor(0, 32, -12, -4, TM('parkett'), 1.6);
+  // Väggar
+  wall(0, 12, 32, 12, { outer: true, wins: [[5.5, 1.6], [16, 1.6], [26.5, 1.6]] });
+  wall(0, -4, 0, 12, { outer: true, wins: [[4, 1.4], [12, 1.4]] });
+  wall(32, -4, 32, 12, { outer: true, wins: [[4, 1.4], [12, 1.6]] });
+  wall(0, -4, 32, -4, { gaps: [[5.5, 1.8], [15.25, 2.4], [26.5, 1.8]], wins: [[2.5, 1.0], [9, 1.0], [22.8, 1.0], [30, 1.0]] });
+  wall(11, 4, 11, 12, { gaps: [[4, 1.8]] }); wall(11, -4, 11, 4, { gaps: [[4, 1.8]] });
+  wall(21, 4, 21, 12, { gaps: [[4, 1.8]] }); wall(21, -4, 21, 4, { gaps: [[4, 1.8]] });
+  wall(0, 4, 11, 4); wall(21, 4, 32, 4);
+  // Räcke runt trapphålet (hela hålet är ett hinder, västra änden är där man går upp/ner)
+  solid(17.6, 20.85, -3.95, -2.88);
+  for (let x = 18.0; x <= 20.8; x += 0.4) C(staging, 0.025, 0.025, 0.95, 0xffffff, x, 0, -2.9, 6);
+  B(staging, 3.3, 0.06, 0.08, 0x8c7a66, 19.2, 0.95, -2.9);
+  addInteractive('stairs', 17.15, -3.4, null, { r: 0.5, up: false });
+  // Takterrassens räcke
+  const railX = (x1, x2, z) => { for (let x = x1; x <= x2 + 0.01; x += 0.8) C(staging, 0.03, 0.03, 1.0, 0xffffff, x, 0, z, 6); B(staging, x2 - x1, 0.07, 0.08, 0xffffff, (x1 + x2) / 2, 1.0, z); B(staging, x2 - x1, 0.05, 0.05, 0xffffff, (x1 + x2) / 2, 0.5, z); solid(x1, x2, z - 0.15, z + 0.15); };
+  const railZ = (z1, z2, x) => { for (let z = z1; z <= z2 + 0.01; z += 0.8) C(staging, 0.03, 0.03, 1.0, 0xffffff, x, 0, z, 6); B(staging, 0.08, 0.07, z2 - z1, 0xffffff, x, 1.0, (z1 + z2) / 2); B(staging, 0.05, 0.05, z2 - z1, 0xffffff, x, 0.5, (z1 + z2) / 2); solid(x - 0.15, x + 0.15, z1, z2); };
+  railX(0, 32, -11.9); railZ(-11.9, -4, 0.1); railZ(-11.9, -4, 31.9);
+  // Sovrummet
+  bed(3.0, 10.75, Math.PI, 0xb388eb); bed(8.0, 10.75, Math.PI, 0x95d5b2);
+  place(5.5, 11.6, Math.PI, 0.6, 0.5, g => { B(g, 0.55, 0.55, 0.45, 0xf6efe4, 0, 0, 0); C(g, 0.12, 0.15, 0.3, M(0xfff3c4, { emissive: 0x5a4a20 }), 0, 0.55, 0, 12); });
+  roundRug(5.5, 7.6, 1.6, 0xe0c3fc);
+  place(1.0, 5.0, Math.PI / 2, 1.0, 0.6, g => { B(g, 1.0, 0.55, 0.6, 0xffafcc, 0, 0, 0); B(g, 1.02, 0.08, 0.62, 0xff8fab, 0, 0.55, 0); });
+  picture(5.5, 1.4, 4.12, 0, 2); floorLamp(10.4, 11.4);
+  // Biblioteket
+  bookshelf(0.25, -2.2, Math.PI / 2, 1.6); bookshelf(0.25, 1.8, Math.PI / 2, 1.6); bookshelf(3.0, -3.75, 0, 1.6); bookshelf(7.8, -3.75, 0, 1.6);
+  armchair(5.2, 1.6, Math.PI * 0.85, 0x2a9d8f); armchair(7.6, 1.6, -Math.PI * 0.85, 0xe9c46a);
+  rug(6.4, 0.2, 3.2, 2.4, 'randMatta'); floorLamp(9.8, 3.3);
+  place(3.2, 2.9, 0, 0.6, 0.6, g => { C(g, 0.18, 0.25, 0.05, DARKWOOD, 0, 0, 0, 12); C(g, 0.03, 0.03, 0.75, DARKWOOD, 0, 0.05, 0, 6); S(g, 0.3, 0x4ea8de, 0, 1.1, 0, 1, 1, 1, 18); S(g, 0.12, 0x52b788, 0.15, 1.2, 0.2, 1, 0.8, 0.5, 8); S(g, 0.1, 0x52b788, -0.2, 1.0, -0.15, 1, 0.8, 0.5, 8); });
+  // Lekloftet: bollhav, tipi, mjuka klossar
+  place(27.5, 8.3, 0, 3.0, 3.0, g => {
+    B(g, 3.0, 0.5, 0.15, 0x4ea8de, 0, 0, -1.45); B(g, 3.0, 0.5, 0.15, 0x4ea8de, 0, 0, 1.45); B(g, 0.15, 0.5, 3.0, 0x4ea8de, -1.45, 0, 0); B(g, 0.15, 0.5, 3.0, 0x4ea8de, 1.45, 0, 0);
+    for (let i = 0; i < 70; i++) S(g, 0.11, [0xe63946, 0xffd166, 0x4ea8de, 0x52b788, 0xff8fab][i % 5], -1.25 + rnd() * 2.5, 0.12 + rnd() * 0.32, -1.25 + rnd() * 2.5, 1, 1, 1, 8);
+  });
+  place(23.0, 10.6, 0, 1.6, 1.6, g => { const t = mesh(new ConeGeometry(0.9, 2.0, 6), 0xffd166, 0, 1.0, 0, g); void t; mesh(new ConeGeometry(0.4, 0.9, 3), 0xe76f51, 0, 0.45, 0.55, g); C(g, 0.02, 0.02, 0.5, 0x9c6644, 0, 1.9, 0, 4); });
+  [[22.5, 5.2, 0xe63946], [23.2, 5.2, 0x52b788], [22.85, 5.2, 0xffd166]].forEach(([x, z, c], i) => B(staging, 0.5, 0.5, 0.5, c, x + (i === 2 ? 0 : 0), i === 2 ? 0.5 : 0, z));
+  solid(22.2, 23.5, 4.9, 5.5);
+  // Musikrummet: trummor, xylofon, gitarr, mikrofon
+  place(28.5, -1.8, 0, 1.8, 1.4, g => {
+    C(g, 0.38, 0.38, 0.4, 0xe63946, 0, 0, 0.2, 18); C(g, 0.39, 0.39, 0.03, 0xffffff, 0, 0.4, 0.2, 18);
+    [[-0.6, -0.2], [0.6, -0.2]].forEach(([x, z]) => { C(g, 0.03, 0.03, 0.6, 0x888888, x, 0, z, 6); C(g, 0.2, 0.2, 0.15, 0xe63946, x, 0.6, z, 14); C(g, 0.21, 0.21, 0.02, 0xffffff, x, 0.75, z, 14); });
+    C(g, 0.02, 0.02, 1.0, 0x888888, 0.85, 0, 0.4, 6); C(g, 0.25, 0.25, 0.01, 0xffc300, 0.85, 1.0, 0.4, 16);
+    B(g, 0.4, 0.45, 0.4, 0x333333, 0, 0, -0.55);
+  });
+  place(24.5, 2.6, 0, 1.4, 0.6, g => { B(g, 1.3, 0.5, 0.5, 0x9c6644, 0, 0, 0); [0xe63946, 0xf4a261, 0xffd166, 0x52b788, 0x4ea8de, 0x7b2cbf].forEach((c, i) => B(g, 0.16, 0.04, 0.45 - i * 0.04, c, -0.5 + i * 0.2, 0.5, 0)); });
+  place(31.4, 2.5, -Math.PI / 2, 0.5, 0.4, g => { const body = S(g, 0.28, 0xf4a261, 0, 0.45, 0, 1, 1.2, 0.35, 14); void body; B(g, 0.08, 0.75, 0.04, 0x6d4c41, 0, 0.75, 0.02); C(g, 0.06, 0.06, 0.02, 0x222222, 0, 0.5, 0.1, 10); });
+  place(26.0, 1.2, 0, 0.4, 0.4, g => { C(g, 0.15, 0.18, 0.04, 0x333333, 0, 0, 0, 10); C(g, 0.015, 0.015, 1.4, 0x555555, 0, 0, 0, 6); S(g, 0.07, 0x333333, 0, 1.45, 0, 1, 1.2, 1, 8); });
+  rug(27.5, 0.5, 3.0, 2.0, 'gulMatta');
+  // Landningen
+  rug(14.5, 4.5, 1.8, 6.0, 'randMatta'); plant(11.7, 11.3, true); plant(20.3, 11.3);
+  place(12.0, 7.0, Math.PI / 2, 1.4, 0.5, g => { B(g, 1.4, 0.45, 0.45, WOOD, 0, 0, 0); B(g, 0.45, 0.12, 0.4, 0xffafcc, -0.4, 0.45, 0); B(g, 0.45, 0.12, 0.4, 0x8ecae6, 0.3, 0.45, 0); });
+  // Takterrassen: kikare, solstolar, parasoll, blommor
+  place(16, -9.5, 0, 0.6, 0.6, g => { [0, 2.1, 4.2].forEach(a => { const l = B(g, 0.04, 1.1, 0.04, 0x555555, Math.cos(a) * 0.2, 0, Math.sin(a) * 0.2); l.rotation.z = Math.cos(a) * 0.2; l.rotation.x = -Math.sin(a) * 0.2; }); const tube = C(g, 0.08, 0.12, 0.8, 0x264653, 0, 1.05, 0, 12); tube.rotation.x = -0.8; });
+  [[4.5, -9.5], [7.0, -9.5]].forEach(([x, z]) => place(x, z, 0, 0.8, 1.8, g => { B(g, 0.75, 0.25, 1.7, 0xffffff, 0, 0.1, 0); const back = B(g, 0.75, 0.06, 0.7, 0x4ea8de, 0, 0.45, -0.7); back.rotation.x = 0.7; B(g, 0.72, 0.05, 1.1, 0x4ea8de, 0, 0.36, 0.25); }));
+  place(5.75, -7.4, 0, 0.3, 0.3, g => { C(g, 0.03, 0.03, 2.2, 0xffffff, 0, 0, 0, 6); const p = mesh(new ConeGeometry(1.5, 0.5, 10), 0xe63946, 0, 2.3, 0, g); void p; C(g, 0.25, 0.3, 0.1, 0x555555, 0, 0, 0, 10); });
+  [[1.0, -11.0], [31.0, -11.0], [1.0, -5.0], [31.0, -5.0], [24, -11.2], [10, -11.2]].forEach(([x, z]) => plant(x, z, true));
+  for (let i = 0; i < 8; i++) { const x = 19 + i * 0.5; C(staging, 0.02, 0.02, 0.4, 0x40916c, x, 0.3, -11.4, 5); S(staging, 0.1, [0xffafcc, 0xffd166, 0xe76f51][i % 3], x, 0.75, -11.4, 1, 0.7, 1, 8); } B(staging, 4.2, 0.3, 0.4, 0xc8745a, 20.75, 0, -11.4); solid(18.6, 22.9, -11.65, -11.15);
+  // Saker att göra där uppe
+  addInteractive('say', 16, -8.3, null, { msg: '🔭 Du ser 3 stjärnor till vänster och 4 till höger. 3 + 4 = 7 stjärnor!', r: 1.0 });
+  addInteractive('bounce', 27.5, 6.4, null, { msg: '🎈 Plums! Ner i bollhavet. Det finns lika många röda, gula, blå, gröna och rosa bollar: 5 färger!', r: 1.0 });
+  addInteractive('say', 28.5, -0.5, null, { msg: '🥁 Bom, bom, bom, bom! Fyra slag i varje takt. Två takter blir 8 slag.', r: 1.0 });
+  addInteractive('say', 24.5, 3.5, null, { msg: '🎶 Xylofonen har 6 plattor. Den längsta låter lägst!', r: 0.9 });
+  addInteractive('say', 5.5, -2.6, null, { msg: '📚 Biblioteket! Varje hylla har 4 rader. 4 hyllor gånger 4 rader är 16 rader med böcker.', r: 1.0 });
+  addInteractive('bounce', 3.0, 9.0, null, { msg: '💤 Pandan provar den nya sängen. Mjuk!', r: 0.9 });
+  ROOMS_UP.forEach(r => { const lb = labelFn(`${r.icon} ${r.name}`, r.color); lb.position.set(r.x + r.ax * 0.5, WALL_H + 0.35, r.z + r.az * 0.5); group.add(lb); });
+  for (let i = s0; i < solids.length; i++) solids[i].lvl = 1;
+  for (let i = i0; i < interactives.length; i++) interactives[i].lvl = 1;
+  root = saveRoot; floorTag = '';
 }
 // CapsuleGeometry finns i three, men en enkel variant räcker för jackor
 function CapsuleGeometryLite(r, h) { return new CylinderGeometry(r, r * 1.2, h, 10); }

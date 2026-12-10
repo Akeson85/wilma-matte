@@ -5,7 +5,7 @@ import {
   Mesh, PlaneGeometry, MeshBasicMaterial, DoubleSide, Vector3
 } from 'three';
 import { solids, fades, merge, sprite } from './house/kit.js';
-import { buildWorld, ROOMS, DOORS, START, interactives, cards, roomBits, swing, tramp, sandbox, pond, butterflies, bakery } from './house/world.js';
+import { buildWorld, buildUpstairs, UP_Y, ROOMS, DOORS, START, interactives, cards, roomBits, swing, tramp, sandbox, pond, butterflies, bakery } from './house/world.js';
 import { sfx, unlockAudio, soundOn, setSound } from './house/sfx.js';
 import { PRIZES, makePrize, placeable, animatePrizes } from './house/prizes.js';
 import { initFamily, addMember, updateFamily, members, setName, KINDS } from './house/family.js';
@@ -18,6 +18,9 @@ let renderer, scene, camera, root, sun, hud, card, cardKey = '', toast;
 let panda, hopsLeft = 0;
 const pos = { x: START.x, z: START.z }; let heading = Math.PI, walkT = 0, speed = 0, hop = 0;
 const input = { x: 0, z: 0 }, keys = {};
+let level = 0, upGroup = null; // 0 = bottenvåning, 1 = övervåning
+const UP_NEED = 7;
+const upOpen = () => Store.isTest || House.medals() >= UP_NEED;
 const area = id => Tasks.AREAS.find(a => a.id === id);
 
 // ---------- Skyltar ----------
@@ -69,9 +72,19 @@ function build() {
   const fadeMats = new Set(Object.values(fades).flatMap(f => f.mats));
   root.children.forEach(m => { if (m.isMesh && fadeMats.has(m.material)) m.castShadow = false; });
   console.info('Pandahuset: ' + n + ' sammanslagna delar');
+  // Övervåningen
+  upGroup = new Group(); root.add(upGroup);
+  buildUpstairs(upGroup, (text, color) => sprite((g, w, h) => {
+    rr(g, 6, 6, w - 12, h - 12, 40); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 10; g.strokeStyle = color; g.stroke();
+    g.fillStyle = '#1f2a24'; g.font = `800 60px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 4);
+  }, 640, 130, 2.6));
+  merge(upGroup);
+  const fadeMats2 = new Set(Object.values(fades).flatMap(f => f.mats));
+  upGroup.children.forEach(m => { if (m.isMesh && fadeMats2.has(m.material)) m.castShadow = false; });
+  upGroup.position.y = UP_Y; upGroup.visible = false;
 
   panda = createPanda(root);
-  initFamily({ root, hits });
+  initFamily({ root, hits: (x, z, r) => hits(x, z, r, 0) });
   // Garderoben i entrén (kläder till pandan)
   const wr = new Group(); wr.position.set(11.42, 0, 5.4); wr.rotation.y = Math.PI / 2; root.add(wr);
   kB(wr, 1.3, 2.0, 0.55, 0xf6efe4, 0, 0, 0); kB(wr, 0.62, 1.85, 0.03, 0xffafcc, -0.33, 0.08, 0.28); kB(wr, 0.62, 1.85, 0.03, 0x90e0ef, 0.33, 0.08, 0.28);
@@ -140,7 +153,7 @@ function makeHud(box) {
   hud.querySelector('.hrot').onclick = () => { if (plc) { plc.ry = (plc.ry + Math.PI / 2) % (Math.PI * 2); sfx.pop(); } };
   hud.querySelector('.hok').onclick = confirmPlace;
   hud.querySelector('.hno').onclick = cancelPlace;
-  hud.querySelector('.hmed').onclick = () => { const nx = PRIZES.find(p => !won(p.n)); showToast(nx ? `🏅 Du har ${House.medals()} medaljer. Vid ${nx.n} medaljer vinner du: ${nx.icon} ${nx.name}!` : '🏅 Du har vunnit allt! Superbra!', 5000); };
+  hud.querySelector('.hmed').onclick = () => { const nx = PRIZES.find(p => !won(p.n)); showToast((nx ? `🏅 Du har ${House.medals()} medaljer. Vid ${nx.n} medaljer vinner du: ${nx.icon} ${nx.name}!` : '🏅 Du har vunnit allt! Superbra!') + (upOpen() ? '' : ` Vid ${UP_NEED} medaljer får du en övervåning! 🏠`), 6000); };
   hud.querySelector('.hcards').onclick = () => showToast(`🃏 Det finns 10 sifferkort gömda i huset. Du har hittat ${found().length ? found().slice().sort((a, b) => a - b).join(', ') : 'inga än'}. Några ligger i rummen som är låsta!`, 6000);
 
   const joy = hud.querySelector('.joy'), knob = joy.querySelector('.knob'), R = 60;
@@ -209,6 +222,8 @@ function updateNature(dt, t) {
   const r = pond.ring; if (r.material.opacity > 0) { r.material.opacity = Math.max(0, r.material.opacity - dt * 0.8); r.scale.multiplyScalar(1 + dt * 2.5); }
 }
 function nearby() {
+  if (!level && !upOpen() && Math.hypot(pos.x - 20.45, pos.z + 2.35) < 1.3) return setCard('uplock', `<span class="hic">🔒</span><div><b>Övervåningen</b><p>Ett stort pris! Trappan öppnas när du har ${UP_NEED} medaljer. Du har ${House.medals()}.</p></div>`);
+  if (level) return nearbyItems();
   for (const r of ROOMS) {
     const A = area(r.id);
     if (House.isOpen(r.id) && Math.hypot(pos.x - r.mat[0], pos.z - r.mat[1]) < 1.1) {
@@ -225,8 +240,11 @@ function nearby() {
       return setCard('lock' + d.room, `<span class="hic">🔒</span><div><b>${nm} (${A.name})</b><p>${why}</p></div>`);
     }
   }
+  return nearbyItems();
+}
+function nearbyItems() {
   if (!plc) for (const it of items) {
-    if (!it.g.visible || it.x === undefined) continue;
+    if (!it.g.visible || it.x === undefined || (it.lvl || 0) !== level) continue;
     const f = footprint(it, it.x, it.z, it.ry), cx = Math.max(f.x1, Math.min(pos.x, f.x2)), cz = Math.max(f.z1, Math.min(pos.z, f.z2));
     if (Math.hypot(cx - pos.x, cz - pos.z) < 0.85) { const p = PRIZES.find(q => q.n === it.n); return setCard('item' + it.n, `<span class="hic">${p.icon}</span><div><b>${p.name}</b><p>Vill du flytta den?</p></div><button class="btn big">Flytta</button>`, () => startPlace(it.n)); }
   }
@@ -246,14 +264,15 @@ function getItem(n) {
   if (!it) { it = Object.assign({ n, s: null }, makePrize(n, root)); it.g.visible = false; items.push(it); }
   return it;
 }
-function putItem(it, x, z, ry) {
-  Object.assign(it, { x, z, ry }); it.g.position.set(x, 0, z); it.g.rotation.y = ry; it.g.visible = true;
+function putItem(it, x, z, ry, lvl = 0) {
+  Object.assign(it, { x, z, ry, lvl }); it.g.position.set(x, lvl * UP_Y, z); it.g.rotation.y = ry; it.g.visible = true;
   if (it.s) { const i = solids.indexOf(it.s); if (i >= 0) solids.splice(i, 1); it.s = null; }
-  if (it.block) { it.s = footprint(it, x, z, ry); solids.push(it.s); }
+  if (it.block) { it.s = footprint(it, x, z, ry); it.s.lvl = lvl; solids.push(it.s); }
+  it.g.visible = lvl === level || lvl === 0;
 }
 function takeItem(it) { it.g.visible = false; if (it.s) { const i = solids.indexOf(it.s); if (i >= 0) solids.splice(i, 1); it.s = null; } }
 function syncPrizes() {
-  for (const pl of placedList()) if (won(pl.n) && placeable(pl.n)) putItem(getItem(pl.n), pl.x, pl.z, pl.ry);
+  for (const pl of placedList()) if (won(pl.n) && placeable(pl.n)) putItem(getItem(pl.n), pl.x, pl.z, pl.ry, pl.f || 0);
   for (const p of PRIZES) if (p.fam && won(p.n)) addMember(p.fam, famNames()[p.fam]);
 }
 // Vinstruta när nya medaljer har kommit
@@ -262,6 +281,7 @@ function checkNewPrizes() {
   const have = Store.isTest ? 0 : House.medals();
   const seen = Store.s.prizeSeen || 0;
   if (have > seen) { PRIZES.filter(p => p.n > seen && p.n <= have).forEach(p => queue.push(p)); Store.s.prizeSeen = have; Store.save(); }
+  if (!Store.isTest && upOpen() && !Store.s.upSeen) { Store.s.upSeen = true; Store.save(); queue.push({ up: true }); }
   const cl = Store.isTest ? 0 : CLOTHES.filter(hasCloth).length, cseen = Store.s.clothesSeen || 0;
   if (cl > cseen) { CLOTHES.slice(cseen, cl).forEach(c => queue.push({ cloth: c })); Store.s.clothesSeen = cl; Store.save(); }
   if (queue.length && over.hidden) showPrize(queue.shift());
@@ -270,6 +290,13 @@ let over;
 function closeOver() { over.hidden = true; over.innerHTML = ''; if (queue.length) setTimeout(() => showPrize(queue.shift()), 300); }
 function showPrize(p) {
   sfx.win(); burst(pos.x, 1.6, pos.z, 70);
+  if (p.up) {
+    over.innerHTML = `<div class="hbox prize"><div class="pbig">🏠</div><h2>Stort pris: en övervåning!</h2><p>Du har ${UP_NEED} medaljer! Nu går trappan i hallen upp till sovrummet, biblioteket, lekloftet med bollhav, musikrummet och takterrassen.</p><div class="prow"><button class="btn primary big pgo">Gå till trappan</button><button class="btn plater">Sen</button></div></div>`;
+    over.hidden = false;
+    over.querySelector('.pgo').onclick = () => { if (!act) { if (level) setLevel(0); pos.x = 19.6; pos.z = -1.4; } closeOver(); };
+    over.querySelector('.plater').onclick = closeOver;
+    return;
+  }
   if (p.cloth) {
     const c = p.cloth;
     over.innerHTML = `<div class="hbox prize"><div class="pbig">${c.icon}</div><h2>Nya kläder!</h2><p>Du har samlat ${c.at} bambu och vunnit <b>${c.name.toLowerCase()}</b>. Den hänger i garderoben i entrén 👗</p><div class="prow"><button class="btn primary big pwear">Ta på nu!</button><button class="btn plater">Sen</button></div></div>`;
@@ -327,31 +354,31 @@ function placeSpot() {
 }
 function placeOk(x, z) {
   const f = footprint(plc.it, x, z, plc.ry);
-  if (f.x1 < -6.2 || f.x2 > 38.2 || f.z1 < -18.5 || f.z2 > 19.2) return false;
-  for (const s of solids) if (!s.off && f.x1 < s.x2 && f.x2 > s.x1 && f.z1 < s.z2 && f.z2 > s.z1) return false;
-  for (const r of ROOMS) { const cx = Math.max(f.x1, Math.min(r.mat[0], f.x2)), cz = Math.max(f.z1, Math.min(r.mat[1], f.z2)); if (Math.hypot(cx - r.mat[0], cz - r.mat[1]) < 1.1) return false; }
-  for (const d of DOORS) { const cx = Math.max(f.x1, Math.min(d.x, f.x2)), cz = Math.max(f.z1, Math.min(d.z, f.z2)); if (Math.hypot(cx - d.x, cz - d.z) < 1.2) return false; }
-  if (Math.hypot(Math.max(f.x1, Math.min(16, f.x2)) - 16, Math.max(f.z1, Math.min(12, f.z2)) - 12) < 1.4) return false; // ytterdörren
-  for (const it of interactives) { const cx = Math.max(f.x1, Math.min(it.x, f.x2)), cz = Math.max(f.z1, Math.min(it.z, f.z2)); if (Math.hypot(cx - it.x, cz - it.z) < it.r) return false; }
+  if (level ? (f.x1 < 0.2 || f.x2 > 31.8 || f.z1 < -11.8 || f.z2 > 11.8) : (f.x1 < -6.2 || f.x2 > 38.2 || f.z1 < -18.5 || f.z2 > 19.2)) return false;
+  for (const s of solids) if (!s.off && (s.lvl || 0) === level && f.x1 < s.x2 && f.x2 > s.x1 && f.z1 < s.z2 && f.z2 > s.z1) return false;
+  if (!level) for (const r of ROOMS) { const cx = Math.max(f.x1, Math.min(r.mat[0], f.x2)), cz = Math.max(f.z1, Math.min(r.mat[1], f.z2)); if (Math.hypot(cx - r.mat[0], cz - r.mat[1]) < 1.1) return false; }
+  if (!level) for (const d of DOORS) { const cx = Math.max(f.x1, Math.min(d.x, f.x2)), cz = Math.max(f.z1, Math.min(d.z, f.z2)); if (Math.hypot(cx - d.x, cz - d.z) < 1.2) return false; }
+  if (!level && Math.hypot(Math.max(f.x1, Math.min(16, f.x2)) - 16, Math.max(f.z1, Math.min(12, f.z2)) - 12) < 1.4) return false; // ytterdörren
+  for (const it of interactives) { if ((it.lvl || 0) !== level) continue; const cx = Math.max(f.x1, Math.min(it.x, f.x2)), cz = Math.max(f.z1, Math.min(it.z, f.z2)); if (Math.hypot(cx - it.x, cz - it.z) < it.r) return false; }
   return true;
 }
 function updatePlace() {
   const { x, z } = placeSpot(), ok = placeOk(x, z), it = plc.it;
-  it.g.position.set(x, 0, z); it.g.rotation.y = plc.ry;
-  const q = QUARTER(plc.ry); plcMark.scale.set(q ? it.d : it.w, q ? it.w : it.d, 1); plcMark.position.set(x, 0.03, z);
+  it.g.position.set(x, level * UP_Y, z); it.g.rotation.y = plc.ry;
+  const q = QUARTER(plc.ry); plcMark.scale.set(q ? it.d : it.w, q ? it.w : it.d, 1); plcMark.position.set(x, 0.03 + level * UP_Y, z);
   plcMark.material.color.set(ok ? 0x52b788 : 0xe63946); plc.ok = ok; plc.x = x; plc.z = z;
   hud.querySelector('.hok').disabled = !ok;
 }
 function confirmPlace() {
   if (!plc || !plc.ok) { showToast('Här får den inte plats. Gå lite till!', 2000); return; }
-  const { it, x, z, ry } = plc; putItem(it, x, z, ry);
-  Store.s.placed = placedList().filter(p => p.n !== it.n).concat([{ n: it.n, x: +x.toFixed(2), z: +z.toFixed(2), ry }]); Store.save();
-  endPlace(); sfx.card(); burst(x, 1, z, 25);
+  const { it, x, z, ry } = plc; putItem(it, x, z, ry, level);
+  Store.s.placed = placedList().filter(p => p.n !== it.n).concat([{ n: it.n, x: +x.toFixed(2), z: +z.toFixed(2), ry, f: level }]); Store.save();
+  endPlace(); sfx.card(); burst(x, 1 + level * UP_Y, z, 25);
 }
 function cancelPlace() {
   if (!plc) return;
   const it = plc.it, pl = placedList().find(p => p.n === it.n);
-  if (pl) putItem(it, pl.x, pl.z, pl.ry); else it.g.visible = false;
+  if (pl) putItem(it, pl.x, pl.z, pl.ry, pl.f || 0); else it.g.visible = false;
   endPlace();
 }
 // ---------- Kläder och garderob ----------
@@ -379,9 +406,9 @@ function openWardrobe() {
 function endPlace() { plc = null; if (plcMark) plcMark.visible = false; hud.querySelector('.hplace').hidden = true; }
 
 // ---------- Rörelse ----------
-function hits(nx, nz, rad) {
+function hits(nx, nz, rad, lvl = level) {
   for (const s of solids) {
-    if (s.off) continue;
+    if (s.off || (s.lvl || 0) !== lvl) continue;
     const cx = Math.max(s.x1, Math.min(nx, s.x2)), cz = Math.max(s.z1, Math.min(nz, s.z2));
     if ((nx - cx) ** 2 + (nz - cz) ** 2 < rad * rad) return true;
   }
@@ -413,7 +440,30 @@ function countUp() {
 }
 function endActivity(nz) { pos.z = nz; act = null; hop = 0.001; idleT = 0; }
 let idleT = 0, stepPh = 0;
+function setLevel(l) {
+  level = l; upGroup.visible = l === 1;
+  labels.forEach(lb => { lb.visible = l === 0; });
+  items.forEach(it => { if (it.x !== undefined) it.g.visible = (it.lvl || 0) === l || !(it.lvl || 0); });
+  if (l === 1 && !Store.s.upVisited) { Store.s.upVisited = true; Store.save(); burst(pos.x, UP_Y + 1.5, pos.z, 60); sfx.win(); showToast('🏠 Välkommen upp! Här finns sovrummet, biblioteket, lekloftet, musikrummet och takterrassen.', 6000); }
+}
+// Trappan: gå upp eller ner (ca 2 sekunder)
+const STAIR_UP = [[20.6, -3.4, 0, 0.35], [17.45, -3.4, 2.8, 1.75], [16.95, -3.4, 2.8, 2.1]];
+const STAIR_DOWN = [[17.45, -3.4, 2.8, 0.3], [20.6, -3.4, 0, 1.7], [20.45, -2.4, 0, 2.0]];
+function updateStairs(dt) {
+  act.t += dt;
+  const P = act.up ? STAIR_UP : STAIR_DOWN;
+  let prev = [act.x0, act.z0, act.up ? 0 : 2.8, 0], k = P.length - 1;
+  for (let i = 0; i < P.length; i++) { if (act.t <= P[i][3]) { k = i; break; } prev = P[i]; }
+  const cur = P[k], f = act.t >= cur[3] ? 1 : Math.max(0, (act.t - prev[3]) / (cur[3] - prev[3]));
+  const x = prev[0] + (cur[0] - prev[0]) * f, z = prev[1] + (cur[1] - prev[1]) * f, y = prev[2] + (cur[2] - prev[2]) * f;
+  if (Math.hypot(cur[0] - prev[0], cur[1] - prev[1]) > 0.01) heading = Math.atan2(cur[0] - prev[0], cur[1] - prev[1]);
+  pos.x = x; pos.z = z; panda.position.set(x, y, z); panda.rotation.y = heading;
+  if (act.up && y > 1.6 && level === 0) setLevel(1);
+  if (!act.up && y < 1.6 && level === 1) setLevel(0);
+  if (act.t >= P[P.length - 1][3]) act = null;
+}
 function updateActivity(dt) {
+  if (act.kind === 'stairs') return updateStairs(dt);
   act.t += dt;
   const A = ACT[act.kind], end = act.n >= A.goal;
   if (act.kind === 'swing') {
@@ -482,7 +532,7 @@ function updateActivity(dt) {
 // ---------- Saker att leka med ----------
 function trigger(it) {
   it.cool = 3.5; it.t = 0; hop = 0.001;
-  if (!PLAY[it.kind]) sfx.pop();
+  if (!PLAY[it.kind] && it.kind !== 'stairs') sfx.pop();
   const o = it.obj;
   switch (it.kind) {
     case 'tv': it.on = !it.on; showToast(it.on ? it.msg : '📺 Tv:n är avstängd.', 3500); if (!it.on) it.screen.material.color.set(0x111111); break;
@@ -490,6 +540,7 @@ function trigger(it) {
     case 'clock': it.hour = it.hour % 12 + 1; showToast(`🕒 Visarna snurrar… nu är klockan ${it.hour}!`); break;
     case 'dice': { const a = 1 + (Math.random() * 6 | 0), b = 1 + (Math.random() * 6 | 0); showToast(`🎲 Du slog ${a} och ${b}. ${a} + ${b} = ${a + b}!`); break; }
     case 'bounce': hopsLeft = 3; showToast(it.msg, 3500); break;
+    case 'stairs': if (it.up && !upOpen()) { it.needLeave = true; break; } act = { kind: 'stairs', t: 0, up: it.up, x0: pos.x, z0: pos.z }; setCard(''); break;
     case 'wardrobe': it.needLeave = true; if (!plc) openWardrobe(); break;
     case 'swing': case 'tramp': case 'sand': case 'fish': case 'bake': it.cool = 1e9; startActivity(it.kind); break;
     default: if (it.msg) showToast(it.msg, 4000);
@@ -499,14 +550,14 @@ const HOME = { x: 0, y: 0, z: 0 };
 function updateInteractives(dt, t) {
   for (const it of interactives) {
     it.cool -= dt; it.t += dt;
-    const d = Math.hypot(pos.x - it.x, pos.z - it.z);
+    const d = (it.lvl || 0) === level ? Math.hypot(pos.x - it.x, pos.z - it.z) : 1e9;
     if (it.kind === 'ball') {
       if (d < it.r && speed > 0.5) { const nx = (it.x - pos.x) / (d || 1), nz = (it.z - pos.z) / (d || 1); it.vx = nx * (speed + 1.5); it.vz = nz * (speed + 1.5); }
       const v = Math.hypot(it.vx, it.vz);
       if (v > 0.01) {
         const nx = it.x + it.vx * dt, nz = it.z + it.vz * dt;
-        if (hits(nx, it.z, 0.28)) it.vx *= -0.7; else it.x = nx;
-        if (hits(it.x, nz, 0.28)) it.vz *= -0.7; else it.z = nz;
+        if (hits(nx, it.z, 0.28, 0)) it.vx *= -0.7; else it.x = nx;
+        if (hits(it.x, nz, 0.28, 0)) it.vz *= -0.7; else it.z = nz;
         const f = Math.max(0, 1 - dt * 0.9); it.vx *= f; it.vz *= f;
         it.obj.position.set(it.x, 0.28, it.z);
         it.obj.rotation.z -= it.vx * dt / 0.28; it.obj.rotation.x += it.vz * dt / 0.28;
@@ -542,7 +593,7 @@ function updateMarkers(t) {
 // Sifferkort
 function updateCards(dt, t) {
   for (const c of cards) {
-    if (!c.sprite.visible) continue;
+    if (!c.sprite.visible || level) continue;
     c.sprite.position.y = 0.6 + Math.sin(t * 2.5 + c.n) * 0.1;
     const s = 0.55 * (1 + Math.sin(t * 4 + c.n) * 0.05); c.sprite.scale.set(s, s * 1.25, 1);
     if (Math.hypot(pos.x - c.x, pos.z - c.z) < 0.85) {
@@ -557,7 +608,8 @@ function step(dt, t) {
   if (act) {
     const kind = act.kind; updateActivity(dt);
     if (!act) interactives.forEach(it => { if (it.kind === kind) { it.cool = 2.5; it.needLeave = true; } });
-    wave(!!act && act.endT !== undefined); animatePanda(dt, t, 0, walkT); updateConfetti(dt); updateNature(dt, t); updateMarkers(t); followCamera(dt); return;
+    const climbing = act && act.kind === 'stairs'; if (climbing) walkT += dt * 12;
+    wave(!!act && act.endT !== undefined); animatePanda(dt, t, climbing ? 1 : 0, walkT); updateConfetti(dt); updateNature(dt, t); updateMarkers(t); followCamera(dt); return;
   }
   let ix = input.x, iz = input.z;
   if (keys.arrowleft || keys.a) ix = -1; if (keys.arrowright || keys.d) ix = 1;
@@ -586,7 +638,7 @@ function step(dt, t) {
     else if (!hits(pos.x - 0.05, pos.z + vz, RAD)) { pos.z += vz; pos.x -= 0.05; }
   }
   if (hop > 0) { hop += dt; if (hop > 0.45) { hop = 0; if (hopsLeft > 1) { hopsLeft--; hop = 0.001; } else hopsLeft = 0; } }
-  panda.position.set(pos.x, hop > 0 ? Math.sin(hop / 0.45 * Math.PI) * 0.35 : 0, pos.z);
+  panda.position.set(pos.x, (hop > 0 ? Math.sin(hop / 0.45 * Math.PI) * 0.35 : 0) + level * UP_Y, pos.z);
   panda.rotation.y = heading;
   const k = Math.min(1, speed / 3.8);
   walkT += dt * (4 + speed * 2.6);
@@ -606,18 +658,19 @@ function step(dt, t) {
   if (camMode() === 'back') {
     // Bakom pandan: skyltar nära kameran skymmer, göm dem
     ROOMS.forEach(r => { const b = roomBits[r.id]; if (b.icon.visible && Math.hypot(pos.x - r.mat[0], pos.z - r.mat[1]) < 2.6) { b.icon.visible = false; b.pulse.visible = false; b.icon.userData.hid = true; } else if (b.icon.userData.hid && Math.hypot(pos.x - r.mat[0], pos.z - r.mat[1]) >= 2.6) { b.icon.visible = House.isOpen(r.id); b.icon.userData.hid = false; } });
-    labels.forEach(l => { l.visible = camera.position.distanceTo(l.position) > 4.5; });
-  } else { labels.forEach(l => { l.visible = true; }); ROOMS.forEach(r => { const b = roomBits[r.id]; if (b.icon.userData.hid) { b.icon.visible = House.isOpen(r.id); b.icon.userData.hid = false; } }); }
+    labels.forEach(l => { l.visible = !level && camera.position.distanceTo(l.position) > 4.5; });
+  } else { labels.forEach(l => { l.visible = !level; }); ROOMS.forEach(r => { const b = roomBits[r.id]; if (b.icon.userData.hid) { b.icon.visible = House.isOpen(r.id); b.icon.userData.hid = false; } }); }
   updateInteractives(dt, t);
   updateCards(dt, t);
   updateConfetti(dt); updateNature(dt, t); updateMarkers(t);
   animatePrizes(items, t);
   if (outfitG) animateClothes(outfitG, t, Math.min(1, speed / 3.8));
-  const greet = updateFamily(dt, t, pos.x, pos.z); if (greet && !plc) { showToast(greet, 4000); sfx.pop(); }
+  const greet = updateFamily(dt, t, level ? 1e4 : pos.x, pos.z); if (greet && !plc) { showToast(greet, 4000); sfx.pop(); }
   if (plc) updatePlace();
 
   // Väggar mellan kameran och pandan blir genomskinliga
   for (const f of Object.values(fades)) {
+    if ((f.lvl || 0) !== level) continue;
     const hide = camMode() === 'back'
       ? f.z > Math.min(pos.z, camera.position.z) - 0.3 && f.z < Math.max(pos.z, camera.position.z) + 0.3 && f.x2 > Math.min(pos.x, camera.position.x) - 0.5 && f.x1 < Math.max(pos.x, camera.position.x) + 0.5
       : f.z > pos.z + 0.25 && f.z < pos.z + 9 && f.x2 > pos.x - 6.5 && f.x1 < pos.x + 6.5;
@@ -636,9 +689,9 @@ function followCamera(dt) {
     // Kameran bakom pandan, men aldrig inne i en vägg
     let dist = 3.4; const bx = -Math.sin(heading), bz = -Math.cos(heading);
     for (let d = 0.4; d <= 3.4; d += 0.2) if (hits(pos.x + bx * d, pos.z + bz * d, 0.12)) { dist = Math.max(0.6, d - 0.3); break; }
-    camV.set(pos.x + bx * dist, 1.5 + dist * 0.28, pos.z + bz * dist);
+    camV.set(pos.x + bx * dist, 1.5 + dist * 0.28 + level * UP_Y, pos.z + bz * dist);
     camera.position.lerp(camV, Math.min(1, dt * 6));
-    camera.lookAt(pos.x - bx * 1.6, 1.0, pos.z - bz * 1.6);
+    camera.lookAt(pos.x - bx * 1.6, 1.0 + level * UP_Y, pos.z - bz * 1.6);
     sun.position.set(pos.x - 6, 15, pos.z + 5); sun.target.position.set(pos.x, 0, pos.z - 1);
     return;
   }
@@ -646,9 +699,9 @@ function followCamera(dt) {
   const off = debug.camOff || (portrait ? [0, 14.5, 9.8] : [0, 9.2, 6.6]);
   const f = Math.min(1, dt * 4);
   camera.position.x += (pos.x + off[0] - camera.position.x) * f;
-  camera.position.y += (off[1] - camera.position.y) * f;
+  camera.position.y += (off[1] + level * UP_Y - camera.position.y) * f;
   camera.position.z += (pos.z + off[2] - camera.position.z) * f;
-  camera.lookAt(camera.position.x - off[0], 0.6, camera.position.z - off[2] - 0.4);
+  camera.lookAt(camera.position.x - off[0], 0.6 + level * UP_Y, camera.position.z - off[2] - 0.4);
   // Solen följer pandan så att skuggorna blir skarpa där hon är
   sun.position.set(pos.x - 6, 15, pos.z + 5); sun.target.position.set(pos.x, 0, pos.z - 1);
 }
@@ -695,5 +748,5 @@ export function show(box) {
   setTimeout(checkNewPrizes, 600);
   if (!running) { running = true; last = performance.now(); raf = requestAnimationFrame(loop); }
 }
-export const debug = { pos, input, keys, camOff: null, noAdapt: false, perf, solids, interactives, items, members, startPlace, confirmPlace, openShop, get plc() { return plc; }, openWardrobe, applyOutfit, get act() { return act; } };
+export const debug = { pos, input, keys, camOff: null, noAdapt: false, perf, solids, interactives, items, members, startPlace, confirmPlace, openShop, get plc() { return plc; }, get level() { return level; }, setLevel, openWardrobe, applyOutfit, get act() { return act; } };
 export function hide() { if (plc) cancelPlace(); running = false; cancelAnimationFrame(raf); input.x = input.z = 0; }
