@@ -421,14 +421,14 @@ function hallen() {
   stairs();
   bamboo(20.3, 3.2);
 }
-// Trappa till övervåningen längs hallens norra vägg (uppåt mot väster)
+// Trappa till övervåningen längs hallens norra vägg (börjar i väster vid hallen, uppåt mot öster)
 export const UP_Y = 2.8;
 function stairs() {
-  for (let i = 0; i < 8; i++) B(staging, 0.4, 0.35 * (i + 1), 1.0, i % 2 ? 0xd8b98a : 0xcfae7c, 20.6 - i * 0.4, 0, -3.42);
-  for (let i = 0; i <= 8; i += 2) C(staging, 0.025, 0.025, 0.9, 0xffffff, 20.6 - Math.min(i, 7) * 0.4, 0.35 * (Math.min(i, 7) + 1), -2.95, 6);
-  const rail = mesh(new BoxGeometry(3.75, 0.06, 0.07), 0x8c7a66, 19.2, 2.47, -2.95); rail.rotation.z = -Math.atan2(2.45, 2.8);
+  for (let i = 0; i < 8; i++) B(staging, 0.4, 0.35 * (i + 1), 1.0, i % 2 ? 0xd8b98a : 0xcfae7c, 17.8 + i * 0.4, 0, -3.42);
+  for (let i = 0; i <= 8; i += 2) C(staging, 0.025, 0.025, 0.9, 0xffffff, 17.8 + Math.min(i, 7) * 0.4, 0.35 * (Math.min(i, 7) + 1), -2.95, 6);
+  const rail = mesh(new BoxGeometry(3.75, 0.06, 0.07), 0x8c7a66, 19.2, 2.47, -2.95); rail.rotation.z = Math.atan2(2.45, 2.8);
   solid(17.6, 20.85, -3.95, -2.88);
-  addInteractive('stairs', 20.45, -2.35, null, { r: 0.55, up: true });
+  addInteractive('stairs', 17.1, -3.2, null, { r: 0.55, up: true });
 }
 // ---------- Övervåningen (ett stort pris) ----------
 // Byggs i en egen grupp som ligger på höjden UP_Y. Allt som skapas här märks med lvl = 1.
@@ -458,11 +458,13 @@ export function buildUpstairs(group, labelFn) {
   wall(11, 4, 11, 12, { gaps: [[4, 1.8]] }); wall(11, -4, 11, 4, { gaps: [[4, 1.8]] });
   wall(21, 4, 21, 12, { gaps: [[4, 1.8]] }); wall(21, -4, 21, 4, { gaps: [[4, 1.8]] });
   wall(0, 4, 11, 4); wall(21, 4, 32, 4);
-  // Räcke runt trapphålet (hela hålet är ett hinder, västra änden är där man går upp/ner)
+  // Räcke runt trapphålet (hela hålet är ett hinder, östra änden mot hallen är där man går upp/ner)
   solid(17.6, 20.85, -3.95, -2.88);
-  for (let x = 18.0; x <= 20.8; x += 0.4) C(staging, 0.025, 0.025, 0.95, 0xffffff, x, 0, -2.9, 6);
-  B(staging, 3.3, 0.06, 0.08, 0x8c7a66, 19.2, 0.95, -2.9);
-  addInteractive('stairs', 17.15, -3.4, null, { r: 0.5, up: false });
+  for (let x = 17.6; x <= 20.0; x += 0.4) C(staging, 0.025, 0.025, 0.95, 0xffffff, x, 0, -2.9, 6);
+  B(staging, 2.4, 0.06, 0.08, 0x8c7a66, 18.8, 0.95, -2.9);
+  for (let z = -3.9; z <= -2.95; z += 0.4) C(staging, 0.025, 0.025, 0.95, 0xffffff, 17.6, 0, z, 6);
+  B(staging, 0.08, 0.06, 1.05, 0x8c7a66, 17.6, 0.95, -3.42);
+  addInteractive('stairs', 20.6, -2.45, null, { r: 0.5, up: false });
   // Takterrassens räcke
   const railX = (x1, x2, z) => { for (let x = x1; x <= x2 + 0.01; x += 0.8) C(staging, 0.03, 0.03, 1.0, 0xffffff, x, 0, z, 6); B(staging, x2 - x1, 0.07, 0.08, 0xffffff, (x1 + x2) / 2, 1.0, z); B(staging, x2 - x1, 0.05, 0.05, 0xffffff, (x1 + x2) / 2, 0.5, z); solid(x1, x2, z - 0.15, z + 0.15); };
   const railZ = (z1, z2, x) => { for (let z = z1; z <= z2 + 0.01; z += 0.8) C(staging, 0.03, 0.03, 1.0, 0xffffff, x, 0, z, 6); B(staging, 0.08, 0.07, z2 - z1, 0xffffff, x, 1.0, (z1 + z2) / 2); B(staging, 0.05, 0.05, z2 - z1, 0xffffff, x, 0.5, (z1 + z2) / 2); solid(x - 0.15, x + 0.15, z1, z2); };
