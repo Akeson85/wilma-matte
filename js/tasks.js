@@ -38,6 +38,7 @@
     brak_namn: ['Namnge bråk', 'Räkna delarna: 4 delar heter fjärdedelar.'],
     brak_jamfor: ['Tror 1/4 är större än 1/2', 'Dela en pannkaka i 2 och en i 4. Vilken bit vill du ha?'],
     brak_antal: ['Del av ett antal', 'Dela kulorna i lika många högar som nämnaren säger.'],
+    oppen: ['Öppna utsagor (17 = 15 + ___)', 'Likhetstecknet betyder lika mycket på båda sidor, inte \"svaret kommer\". Rita en våg och räkna ut den sida som är klar först.'],
     likhet: ['Tror att = betyder "svaret kommer"', 'Galgevåg: båda sidor ska väga lika. Skriv uppgifter med svaret till vänster.'],
     monster: ['Ser inte regeln i mönster', 'Fråga: hur mycket hoppar det varje gång?'],
     instruktion: ['Följer stegvisa instruktioner', 'Lek robot: hon ger dig instruktioner i köket.'],
@@ -144,6 +145,7 @@
         scene: `Mix räknade tiokronorna som enkronor och trodde att hen var fattig. Men tior är ju värda tio var! 💰 Räkna buntarna: ${op ? `${a / 10} + ${b / 10}` : `${(a + b) / 10} − ${b / 10}`} buntar.`,
         steps: [{ text: `Räkna tiorna: 10, 20, 30 …`, visual: V.bundles(0, (a + b) / 10, 0, true) }, { text: `${op ? `${tior(a / 10)} + ${tior(b / 10)}` : `${tior((a + b) / 10)} − ${tior(b / 10)}`} = ${tior(ans / 10)}.` }, { text: `${tior(ans / 10)} = ${ans}.` }] }); },
       () => talsortPlus(false),
+      () => oe.minusMiss(), () => oe.sumSum(),
       () => diffFrom()
     ],
     [
@@ -237,9 +239,57 @@
     ]
   ];
 
+  // ---------- Öppna utsagor inom 0–20 (lärarens önskemål 2026-12-10) ----------
+  // Termer: [tal, minus?, saknas?]. Vänster och höger sida kring =. Svaret är det tal som saknas.
+  function openEq(Ls, Rs, why) {
+    const term = ([n, minus, missing]) => ({ n, minus: !!minus, missing: !!missing });
+    const L = Ls.map(term), R2 = Rs.map(term);
+    const txt = side => side.map((t, i) => `${i ? (t.minus ? ' − ' : ' + ') : ''}${t.missing ? '#' : t.n}`).join('');
+    const full = `${txt(L)} = ${txt(R2)}`, [pre, post] = full.split('#');
+    const ans = [...L, ...R2].find(t => t.missing).n;
+    const val = side => side.reduce((n, t) => n + (t.minus ? -t.n : t.n), 0), v = val(L);
+    const known = side => side.filter(t => !t.missing);
+    const twoSided = L.length > 1 && R2.length > 1;
+    const other = L.some(t => t.missing) ? R2 : L, mine = L.some(t => t.missing) ? L : R2;
+    const otherTxt = other.length > 1 ? `${txt(other)} = ${v}` : `Ena sidan är ${v}`;
+    // Vanligt fel: räkna ihop alla tal som syns, eller skriva summan av ena sidan
+    const seen = [...known(L), ...known(R2)].map(t => t.n);
+    let wrong = twoSided ? v : seen.reduce((n, x) => n + x, 0);
+    if (!twoSided && wrong === ans) wrong = Math.abs(seen[0] - seen[1]);
+    const hint = twoSided ? `Räkna ut ${txt(other)} först. Sedan: ${txt(mine).replace('#', '?')} ska också bli ${v}.`
+      : why || `${txt(mine).replace('#', '?')} ska bli ${v}. Vilket tal fattas?`;
+    return T({ prompt: full.replace('#', '___'), sub: `= betyder att det är lika mycket på båda sidor.`, answer: ans, tag: 'oppen',
+      eq: [pre.trim(), 0, post.trim()].filter(x => x !== ''), parts: [{ answer: ans, hint }],
+      visual: V.balanceEq(L, R2, false),
+      scene: `Mix skrev ${wrong} på tomraden. Då blev det inte lika mycket på båda sidor, vågen tippade och Mix gled ner i bambuskogen! 🎋 Båda sidor ska vara ${v}.`,
+      steps: [{ text: `Vågen ska väga lika. ${otherTxt}, så ${txt(mine).replace('#', '?')} ska också bli ${v}.`, visual: V.balanceEq(L, R2, true) },
+        { text: `${full.replace('#', ans)}. Båda sidor är ${v}.` }] });
+  }
+  const oe = {
+    // 17 = 15 + ___
+    resPlus: () => { const c = R(8, 20), a = R(Math.max(1, c - 9), c - 1); return openEq([[c]], [[a], [c - a, 0, 1]], `Hur många fattas från ${a} till ${c}?`); },
+    // ___ + 6 = 14 / 9 + ___ = 15
+    plusMiss: () => { const c = R(8, 20), a = R(Math.max(1, c - 9), c - 1); return Math.random() < .5 ? openEq([[a], [c - a, 0, 1]], [[c]], `Hur många fattas från ${a} till ${c}?`) : openEq([[c - a, 0, 1], [a]], [[c]], `Vilket tal och ${a} blir ${c} tillsammans?`); },
+    // 19 − ___ = 16
+    minusMiss: () => { const a = R(9, 20), c = R(Math.max(0, a - 9), a - 1); return openEq([[a], [a - c, 1, 1]], [[c]], `Hur många ska bort från ${a} för att det ska bli ${c}? Räkna från ${c} upp till ${a}.`); },
+    // ___ − 3 = 12
+    minusFirst: () => { const b = R(1, 9), c = R(1, 20 - b); return openEq([[b + c, 0, 1], [b, 1]], [[c]], `Vilket tal blir ${c} när du tar bort ${b}? Tänk ${c} + ${b}.`); },
+    // 16 = 19 − ___
+    resMinus: () => { const a = R(9, 20), c = R(Math.max(1, a - 9), a - 1); return openEq([[c]], [[a], [a - c, 1, 1]], `Hur många ska bort från ${a} för att det ska bli ${c}?`); },
+    // 12 + 3 = 8 + ___
+    sumSum: () => { const S = R(9, 20), a = R(2, S - 2), b = S - a; let c = R(1, S - 1); if (c === a || c === b) c = c === 1 ? 2 : c - 1; if (c === a || c === b) c = Math.min(S - 1, c + 2); return openEq([[a], [b]], [[c], [S - c, 0, 1]]); },
+    // 12 − 9 = 10 − ___
+    diffDiff: () => { const a = R(10, 20), b = R(1, a - 1), D = a - b; let c = R(D + 1, 20); if (c === a) c = c > D + 1 ? c - 1 : Math.min(20, c + 1); return openEq([[a], [b, 1]], [[c], [c - D, 1, 1]]); },
+    // 12 − 9 = ___ − 4
+    diffFirst: () => { const a = R(10, 20), b = R(2, a - 1), D = a - b, d = R(1, Math.min(9, 20 - D)); return openEq([[a], [b, 1]], [[D + d, 0, 1], [d, 1]]); },
+    // 8 + 7 = 20 − ___   /   15 − 6 = 4 + ___
+    mixed: () => { if (Math.random() < .5) { const S = R(6, 18), a = R(1, S - 1), c = R(S + 1, 20); return openEq([[a], [S - a]], [[c], [c - S, 1, 1]]); } const a = R(10, 20), b = R(1, a - 2), D = a - b, c = R(1, D - 1); return openEq([[a], [b, 1]], [[c], [D - c, 0, 1]]); }
+  };
+
   // ---------- 5. Likheter och mönster ----------
   const a5 = [
     [
+      oe.resPlus, oe.plusMiss, oe.minusMiss,
       () => { const a = R(1, 6), b = R(1, 6), c = R(1, 6), d0 = a + b - c; const eq = Math.random() < .5 && d0 > 0; const d = eq ? d0 : Math.max(1, d0 + pick([1, 2, -1])); const isEq = c + d === a + b; return T({ prompt: `Väger båda sidorna lika mycket?`, sub: `Räkna ut varje sida.`, visual: V.balance(`${a} + ${b}`, `${c} + ${d}`, isEq ? 0 : (a + b > c + d ? -1 : 1)), choices: ['Ja', 'Nej'], answer: isEq ? 'Ja' : 'Nej', tag: 'likhet',
         scene: `Mix satte sig på gungbrädan utan att räkna och flög upp i ett träd! 🌳 Räkna båda sidorna: ${a + b} och ${c + d}.`,
         steps: [{ text: `Vänster: ${a} + ${b} = ${a + b}. Höger: ${c} + ${d} = ${c + d}.` }, { text: isEq ? 'Lika mycket, så våg är rak.' : 'Inte lika mycket.' }] }); },
@@ -248,6 +298,7 @@
         steps: [{ text: `Vänster väger ${n}. Höger har ${a}. Fyll på tills det blir ${n}.`, visual: V.fillAnim(a, n - a, 1) }, { text: `${n - a}.` }] }); }
     ],
     [
+      oe.minusFirst, oe.resMinus, oe.sumSum, oe.diffDiff,
       () => { const a = R(3, 9), s = R(a + 2, a + 9); return T({ prompt: `${a} + ? = ${s}`, sub: `Hur många fattas från ${a} till ${s}?`, visual: V.balance(`${a} + ?`, `${s}`), answer: s - a, tag: 'likhet',
         scene: `Mix lade ihop ${a} och ${s} och fick ${a + s}. Vågen tippade så kraftigt att Mix flög till månen! 🌙 Hur mycket fattas från ${a} till ${s}?`,
         steps: [{ text: `Hoppa från ${a} till ${s}.`, visual: V.numberLine({ min: a - 1, max: s + 1, labels: [a, s], hops: [[a, s, '?']] }) }, { text: `Avståndet är ${s - a}.` }] }); },
@@ -259,6 +310,7 @@
         steps: [{ text: `Titta hur långt talen hoppar varje gång.`, visual: V.numberLine({ min: seq[0], max: seq[3] + s, step: s, labels: [seq[0]], hops: [[seq[0], seq[1], '+' + s], [seq[1], seq[2], '+' + s], [seq[2], seq[3], '+' + s]] }) }, { text: `Varje gång ökar det med ${s}.` }, { text: `${seq[3]} + ${s} = ${st + 4 * s}.` }] }); }
     ],
     [
+      oe.sumSum, oe.diffDiff, oe.diffFirst, oe.mixed,
       () => { const s = pick([3, 4, 5, 6, 10]), st = R(1, 10), down = Math.random() < .3; const seq = [0, 1, 2, 3].map(i => down ? st + 40 - i * s : st + i * s); const right = (down ? '−' : '+') + s; return T({ prompt: `Hur ändras talen varje gång? ${seq.join(', ')} …`, sub: `+ betyder att talen växer, − att de minskar.`, choices: uniqChoices(right, ['+' + (s + 1), '−' + s, '+' + s, '+' + (s - 1)]), answer: right, tag: 'monster',
         scene: `Mix gissade en regel utan att titta och byggde en trappa där stegen var olika höga. Mix ramlade! 🪜 Räkna skillnaden mellan två tal i rad.`,
         steps: [{ text: `Titta hur talen hoppar.`, visual: V.numberLine({ min: Math.min(...seq) - s, max: Math.max(...seq) + s, step: s, labels: [seq[0]], hops: [[seq[0], seq[1], '?'], [seq[1], seq[2], '?'], [seq[2], seq[3], '?']] }) }, { text: `${seq[1]} − ${seq[0]} = ${seq[1] - seq[0]}.` }, { text: `Regeln är ${right}.` }] }); },

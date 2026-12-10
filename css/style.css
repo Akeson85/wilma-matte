@@ -351,3 +351,7 @@ label.check input { width: 24px; height: 24px; }
 .card.example .exq { font-size: 22px; margin: 4px 0; }
 .card.example h3 { margin: 0 0 4px; }
 .hint-steps.exrow { padding: 6px 10px; }
+.vis .tilt { transform-box: view-box; animation: tiltlevel .9s ease-in-out forwards; }
+@keyframes tiltlevel { to { transform: rotate(0deg); } }
+@media print { .vis .tilt { animation: none; } }
+.card:has(> .saybtn) { padding-right: 52px; }
