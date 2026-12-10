@@ -285,4 +285,4 @@ body.playing .stars { padding: 6px 14px; }
 @media (orientation: portrait) { .play:has(#hintbox:not(:empty)) .visual .vis { max-height: min(200px, 16vh); } }
 .htoast .bignum { display: inline-block; font-size: 3rem; font-weight: 900; color: #2d6a4f; line-height: 1.1; animation: bump .3s ease-out; }
 @keyframes bump { from { transform: scale(.5); } }
-.htop .hcards { font: inherit; font-weight: 700; border: 0; cursor: pointer; }
+.htop .hcards, .htop .hsound { font: inherit; font-weight: 700; border: 0; cursor: pointer; }

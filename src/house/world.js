@@ -1,5 +1,5 @@
 // Pandahuset: planlösning som en svensk villa, möbler, trädgård, saker att leka med och sifferkort att hitta.
-import { Group, MeshLambertMaterial, MeshBasicMaterial, RingGeometry, BoxGeometry, CylinderGeometry, ConeGeometry, TorusGeometry, SphereGeometry, PlaneGeometry, Color } from 'three';
+import { Group, MeshLambertMaterial, MeshBasicMaterial, DoubleSide, RingGeometry, BoxGeometry, CylinderGeometry, ConeGeometry, TorusGeometry, SphereGeometry, PlaneGeometry, Color } from 'three';
 import { M, TM, B, C, S, mesh, place, floor, solid, solids, fades, setBucket, staging, sprite, rnd } from './kit.js';
 
 export const WALL_H = 2.6, DOOR_H = 2.05, T = 0.2;
@@ -251,9 +251,16 @@ function koket() {
   place(31.55, -2.9, -Math.PI / 2, 0.8, 0.75, g => { B(g, 0.8, 1.95, 0.72, 0xf2f4f5, 0, 0, 0); B(g, 0.03, 0.5, 0.04, 0xaaaaaa, -0.3, 1.2, 0.37); B(g, 0.03, 0.3, 0.04, 0xaaaaaa, -0.3, 0.55, 0.37); B(g, 0.8, 0.01, 0.73, 0xd5d8da, 0, 0.8, 0); });
   // Bord med muffinsformar i grupper (3 grupper med 4)
   table(28.2, 0.6, 0, 1.9, 1.1, 0.75, 0xf6efe4);
-  for (let gi = 0; gi < 3; gi++) for (let k = 0; k < 4; k++) {
-    const x = 27.55 + gi * 0.65 + (k % 2) * 0.2, z = 0.42 + Math.floor(k / 2) * 0.24;
-    C(staging, 0.08, 0.06, 0.08, [0xff8fab, 0xffd166, 0x95d5b2][gi], x, 0.75, z, 10); S(staging, 0.08, 0xc68b59, x, 0.86, z, 1, 0.7, 1, 8);
+  // 5 grupper med 4 muffins som dyker upp när pandan bakar (räkna i 4-steg)
+  bakery.groups = [];
+  for (let gi = 0; gi < 5; gi++) {
+    const g = dynGroup(27.42 + gi * 0.39, 0.75, 0.45); bakery.groups.push(g);
+    for (let k = 0; k < 4; k++) {
+      const x = (k % 2) * 0.17 - 0.085, z = Math.floor(k / 2) * 0.22;
+      dm(new CylinderGeometry(0.07, 0.05, 0.08, 10), [0xff8fab, 0xffd166, 0x95d5b2, 0x90e0ef, 0xcdb4db][gi], x, 0.04, z, g);
+      const top = dm(new SphereGeometry(0.07, 8, 6), 0xc68b59, x, 0.11, z, g); top.scale.y = 0.7;
+    }
+    g.visible = gi < 3;
   }
   chair(27.6, 1.5, Math.PI); chair(28.8, 1.5, Math.PI); chair(28.2, -0.3, 0);
   place(31.65, 0.6, -Math.PI / 2, 1.4, 0.5, g => { B(g, 1.4, 0.9, 0.5, 0xfdfcfa, 0, 0, 0); B(g, 1.4, 0.04, 0.52, 0x3d405b, 0, 0.9, 0); C(g, 0.22, 0.15, 0.1, 0xf6efe4, 0, 0.94, 0, 12); S(g, 0.07, 0xe63946, -0.05, 1.06, 0, 1, 1, 1, 8); S(g, 0.07, 0xffd166, 0.05, 1.05, 0.05, 1, 1, 1, 8); S(g, 0.07, 0x95d5b2, 0, 1.06, -0.06, 1, 1, 1, 8); });
@@ -366,7 +373,8 @@ function hallen() {
 // CapsuleGeometry finns i three, men en enkel variant räcker för jackor
 function CapsuleGeometryLite(r, h) { return new CylinderGeometry(r, r * 1.2, h, 10); }
 
-export const swing = {}, tramp = {};
+export const bakery = {};
+export const swing = {}, tramp = {}, sandbox = {}, pond = {}, butterflies = [];
 function garden() {
   floor(-30, 62, -40, 44, TM('gras'), 6, -0.03);
   floor(15.2, 16.8, 12.1, 19.4, TM('betong'), 1.6, 0.0);
@@ -382,7 +390,7 @@ function garden() {
   place(18.5, 18.6, 0, 0.4, 0.4, g => { B(g, 0.1, 1.0, 0.1, 0x333333, 0, 0, 0); B(g, 0.35, 0.3, 0.45, 0x2a9d8f, 0, 1.0, 0); });
   [[10.5, 13.6], [21, 13.8], [-2, 9.5], [34, 9.5], [12, -14.6], [30, -14.6]].forEach(([x, z]) => { S(staging, 0.6, 0x74c69d, x, 0.35, z, 1.3, 0.8, 1); S(staging, 0.12, 0xffafcc, x + 0.3, 0.75, z + 0.2); S(staging, 0.12, 0xffd166, x - 0.3, 0.7, z - 0.1); solid(x - 0.7, x + 0.7, z - 0.5, z + 0.5); });
   // Blomrabatt och sandlåda bakom huset
-  place(6, -15.2, 0, 3, 1.6, g => { B(g, 3, 0.25, 1.6, 0xd4a373, 0, 0, 0); B(g, 2.8, 0.05, 1.4, 0xf1e3b6, 0, 0.22, 0); S(g, 0.25, 0xe63946, -0.8, 0.35, 0.2, 1, 0.8, 1, 10); C(g, 0.12, 0.2, 0.25, 0x4ea8de, 0.6, 0.27, -0.2, 10); });
+  place(6, -15.2, 0, 3, 1.6, g => { B(g, 3, 0.25, 1.6, 0xd4a373, 0, 0, 0); B(g, 2.8, 0.05, 1.4, 0xf1e3b6, 0, 0.22, 0); S(g, 0.22, 0xe63946, -1.1, 0.35, 0.3, 1, 0.8, 1, 10); C(g, 0.12, 0.2, 0.25, 0x4ea8de, 1.1, 0.27, -0.3, 10); });
   for (let i = 0; i < 9; i++) { const x = 17 + i * 0.6; C(staging, 0.02, 0.02, 0.4, 0x40916c, x, 0, -14.2, 5); S(staging, 0.1, [0xffafcc, 0xffd166, 0xe76f51][i % 3], x, 0.45, -14.2, 1, 0.7, 1, 8); }
   // Gunga (dynamisk sits)
   place(8, 15.6, 0, 0, 0, g => {
@@ -404,6 +412,47 @@ function garden() {
   Object.assign(tramp, { x: 24.5, z: 15.6, bed });
   // Skylt vid grinden
   place(15.0, 18.9, 0, 0, 0, g => { B(g, 0.08, 1.1, 0.08, 0x7f5539, 0, 0, 0); B(g, 0.9, 0.45, 0.06, 0xf6efe4, 0, 1.0, 0.05); });
+  const gs = sprite((g, w, h) => { g.fillStyle = '#2d6a4f'; g.font = '800 64px "Nunito","Segoe UI",Roboto,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('🐼 Pandahuset', w / 2, h / 2 + 4); }, 480, 110, 1.6);
+  gs.position.set(15.0, 1.75, 18.9); root.add(gs);
+
+  // Sandslott som växer (5 delar per spade-tag räknas i 5-steg)
+  const castle = dynGroup(6, 0.27, -15.25), parts = [];
+  const SAND = 0xe9c46a, SAND2 = 0xd4a35a;
+  const add = (geo, c, x, y, z) => { const m = dm(geo, c, x, y, z, castle); m.visible = false; parts.push(m); return m; };
+  add(new BoxGeometry(1.1, 0.3, 0.7), SAND, 0, 0.15, 0);
+  [[-0.5, -0.3], [0.5, -0.3], [-0.5, 0.3], [0.5, 0.3]].forEach(([x, z]) => add(new CylinderGeometry(0.15, 0.17, 0.55, 10), SAND, x, 0.27, z));
+  [[-0.5, -0.3], [0.5, -0.3], [-0.5, 0.3], [0.5, 0.3]].forEach(([x, z]) => add(new ConeGeometry(0.19, 0.25, 10), SAND2, x, 0.67, z));
+  const flag = new Group(); flag.position.set(0, 0.3, 0); castle.add(flag); flag.visible = false; parts.push(flag);
+  dm(new CylinderGeometry(0.015, 0.015, 0.6, 4), 0x555555, 0, 0.3, 0, flag); dm(new BoxGeometry(0.22, 0.13, 0.01), 0xe63946, 0.11, 0.53, 0, flag);
+  parts.forEach(m => { m.userData.base = m.position.y; });
+  Object.assign(sandbox, { x: 6, z: -15.2, parts, castle });
+  // Damm med fiskar
+  const PX = -3.2, PZ = 2.0;
+  const water = mesh(new CylinderGeometry(1.5, 1.5, 0.04, 28), M(0x5fa8d3), PX, 0.0, PZ, staging, { cast: false });
+  water.scale.z = 0.8;
+  for (let i = 0; i < 18; i++) { const a = i / 18 * Math.PI * 2; S(staging, 0.2 + rnd() * 0.06, i % 3 ? 0x9a9a9a : 0xb5b5b5, PX + Math.cos(a) * 1.62, 0.06, PZ + Math.sin(a) * 1.3, 1, 0.6, 1, 8); }
+  solid(PX - 1.6, PX + 1.6, PZ - 1.2, PZ + 1.2);
+  [[PX - 0.8, PZ - 0.4], [PX + 0.6, PZ + 0.5]].forEach(([x, z]) => { const lp = mesh(new CylinderGeometry(0.25, 0.25, 0.02, 12, 1, false, 0.4, Math.PI * 1.8), 0x52b788, x, 0.04, z, staging, { cast: false }); lp.rotation.y = rnd() * 6; });
+  const fish = [0xf77f00, 0xffffff, 0xf4a261, 0xe63946].map((c, i) => {
+    const f = dynGroup(PX, 0.05, PZ);
+    const body = dm(new SphereGeometry(0.12, 10, 8), c, 0, 0, 0, f); body.scale.set(1, 0.45, 0.5);
+    const tail = dm(new ConeGeometry(0.07, 0.12, 6), c === 0xffffff ? 0xf77f00 : c, -0.15, 0, 0, f); tail.rotation.z = Math.PI / 2;
+    return { obj: f, tail, a: i * 1.6, r: 0.5 + (i % 2) * 0.4, sp: 0.5 + i * 0.12 };
+  });
+  const food = [...Array(6)].map(() => { const m = dm(new SphereGeometry(0.035, 6, 5), 0x9c6644, 0, -1, 0, root); m.visible = false; return m; });
+  const ring = mesh(new RingGeometry(0.1, 0.16, 20), new MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false }), PX, 0.04, PZ, root, { cast: false, receive: false });
+  ring.rotation.x = -Math.PI / 2;
+  Object.assign(pond, { x: PX, z: PZ, fish, food, ring });
+  // Fjärilar vid blommorna
+  [[10.5, 14.5, 0xffafcc], [21, 14.6, 0xffd166], [-2, 10.4, 0x90e0ef], [17.5, -14.8, 0xcdb4db], [34, 10.4, 0xffd166], [3.2, 13.8, 0xff8fab]].forEach(([x, z, c], i) => {
+    const b = dynGroup(x, 1.0, z), mat = new MeshBasicMaterial({ color: c, side: DoubleSide });
+    const w1 = new Group(), w2 = new Group(); b.add(w1, w2);
+    dm(new PlaneGeometry(0.16, 0.13), mat, 0.08, 0, 0, w1).rotation.x = -Math.PI / 2;
+    dm(new PlaneGeometry(0.16, 0.13), mat, -0.08, 0, 0, w2).rotation.x = -Math.PI / 2;
+    dm(new CylinderGeometry(0.012, 0.012, 0.12, 4), 0x333333, 0, 0, 0, b).rotation.x = Math.PI / 2;
+    b.scale.setScalar(2.2);
+    butterflies.push({ obj: b, w1, w2, hx: x, hz: z, ph: i * 1.3 });
+  });
 }
 
 // ---------- Saker att leka med ----------
@@ -444,7 +493,7 @@ function buildInteractives() {
   const dice = [0, 1].map(i => { const d = dynGroup(29.15 + i * 0.5, 0.86, -9.05); dm(new BoxGeometry(0.22, 0.22, 0.22), 0xffffff, 0, 0, 0, d); return d; });
   addInteractive('dice', 29.4, -8.0, dice, { r: 1.2 });
   // Muffinsen hoppar
-  addInteractive('muffins', 28.2, 1.9, null, { msg: '🧁 3 grupper med 4 muffins = 12 muffins!', r: 1.1 });
+  addInteractive('bake', 28.2, 1.9, null, { r: 0.8 });
   // Jackorna vid dörren / dörrklockan
   addInteractive('bell', 16, 11.0, null, { msg: '🔔 Ding-dong! Välkommen hem!', r: 0.9 });
   // Balansvågen i badrummet
@@ -460,6 +509,8 @@ function buildInteractives() {
   addInteractive('say', 8.1, 5.1, null, { msg: '🟧 4 tiotalsstavar och 6 ental. Det blir 46!', r: 1.0 });
   addInteractive('swing', 8, 16.5, null, { r: 0.8 });
   addInteractive('tramp', 24.5, 15.6, null, { r: 1.0 });
+  addInteractive('sand', 6, -13.7, null, { r: 0.8 });
+  addInteractive('fish', -3.2, 3.75, null, { r: 0.75 });
   // Kylskåpet
   addInteractive('fridge', 30.8, -2.9, null, { msg: '🧊 Kylskåpet är fullt av bambuglass!', r: 1.0 });
 }
