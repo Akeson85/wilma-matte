@@ -87,7 +87,7 @@ function build() {
   // Lekar i rummen (torn, dans, fruktsallad, duka, bubbelbad, fågelholk, bowling)
   buildRoomPlays(root, interactives); Object.keys(ROOMPLAY).forEach(k => { PLAY[k] = 1; });
   // Skylt vid trappans nedersta steg
-  stairSign = emoji('⬆️', 0.55); stairSign.position.set(20.6, 1.3, -2.3); root.add(stairSign);
+  stairSign = emoji('⬆️', 0.55); stairSign.position.set(17.1, 1.3, -2.5); root.add(stairSign);
   panda = createPanda(root);
   initFamily({ root, hits: (x, z, r) => hits(x, z, r, 0) });
   // Garderoben i entrén (kläder till pandan)
@@ -249,7 +249,7 @@ function updateNature(dt, t) {
 }
 function nearby() {
   if (act) return setCard('');
-  const atStairs = !level && !act && pos.x > 17.3 && pos.x < 21 && pos.z > -3.0 && pos.z < -1.7;
+  const atStairs = !level && !act && pos.x > 16.5 && pos.x < 21 && pos.z > -3.95 && pos.z < -1.7;
   if (atStairs && upOpen() && !carried) return setCard('upgo', `<span class="hic">🪜</span><div><b>Trappan</b><p>Gå upp till övervåningen!</p></div><button class="btn primary big">⬆️ Gå upp</button>`, () => climb(true));
   if (atStairs && !upOpen()) return setCard('uplock', `<span class="hic">🔒</span><div><b>Övervåningen</b><p>Ett stort pris! Trappan öppnas när du har ${UP_NEED} medaljer. Du har ${House.medals()}.</p></div>`);
   if (level) return nearbyItems();
@@ -328,7 +328,7 @@ function showPrize(p) {
   if (p.up) {
     over.innerHTML = `<div class="hbox prize"><div class="pbig">🏠</div><h2>Stort pris: en övervåning!</h2><p>Du har ${UP_NEED} medaljer! Nu går trappan i hallen upp till sovrummet, biblioteket, lekloftet med bollhav, musikrummet och takterrassen.</p><div class="prow"><button class="btn primary big pgo">Gå till trappan</button><button class="btn plater">Sen</button></div></div>`;
     over.hidden = false;
-    over.querySelector('.pgo').onclick = () => { if (!act) { if (level) setLevel(0); pos.x = 19.6; pos.z = -1.4; } closeOver(); };
+    over.querySelector('.pgo').onclick = () => { if (!act) { if (level) setLevel(0); pos.x = 16.8; pos.z = -1.9; } closeOver(); };
     over.querySelector('.plater').onclick = closeOver;
     return;
   }
@@ -615,14 +615,14 @@ function setLevel(l) {
   if (l === 1 && !Store.s.upVisited) { Store.s.upVisited = true; Store.save(); burst(pos.x, UP_Y + 1.5, pos.z, 60); sfx.win(); showToast('🏠 Välkommen upp! Här finns sovrummet, biblioteket, lekloftet, musikrummet och takterrassen.', 6000); }
 }
 // Trappan: gå upp eller ner (ca 2 sekunder)
-const STAIR_UP = [[20.6, -3.4, 0, 0.35], [17.45, -3.4, 2.8, 1.75], [16.95, -3.4, 2.8, 2.1]];
+const STAIR_UP = [[17.3, -3.4, 0, 0.35], [20.5, -3.4, 2.8, 1.75], [20.6, -2.3, 2.8, 2.1]];
 // Gå upp från var som helst längs trappan: först bort till nedersta steget, sedan uppför
 function climb(up) {
   if (act || carried) return;
-  const d = Math.hypot(pos.x - 20.6, pos.z + 2.45), t0 = Math.min(1.4, d / 3);
-  act = { kind: 'stairs', t: 0, up, x0: pos.x, z0: pos.z, P: up && d > 0.4 ? [[20.6, -2.45, 0, t0], ...STAIR_UP.map(p => [p[0], p[1], p[2], p[3] + t0])] : null }; setCard('');
+  const d = Math.hypot(pos.x - 17.0, pos.z + 2.7), t0 = Math.min(1.4, d / 3);
+  act = { kind: 'stairs', t: 0, up, x0: pos.x, z0: pos.z, P: up && d > 0.4 ? [[17.0, -2.7, 0, t0], ...STAIR_UP.map(p => [p[0], p[1], p[2], p[3] + t0])] : null }; setCard('');
 }
-const STAIR_DOWN = [[17.45, -3.4, 2.8, 0.3], [20.6, -3.4, 0, 1.7], [20.45, -2.4, 0, 2.0]];
+const STAIR_DOWN = [[20.5, -3.4, 2.8, 0.3], [17.3, -3.4, 0, 1.7], [16.9, -2.5, 0, 2.0]];
 function updateStairs(dt) {
   act.t += dt;
   const P = act.P || (act.up ? STAIR_UP : STAIR_DOWN);
