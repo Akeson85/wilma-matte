@@ -350,7 +350,23 @@ function startPlace(n) {
 function placeSpot() {
   const it = plc.it, q = QUARTER(plc.ry), dd = (q ? it.w : it.d), ww = (q ? it.d : it.w);
   const ahead = 0.75 + Math.max(dd, ww) / 2;
-  return { x: pos.x + Math.sin(heading) * ahead, z: pos.z + Math.cos(heading) * ahead };
+  // Saken stannar mot väggen precis som pandan: backa tills den inte går in i en vägg eller möbel
+  const at = d => ({ x: pos.x + Math.sin(heading) * d, z: pos.z + Math.cos(heading) * d });
+  for (let d = ahead; d >= 0; d -= 0.05) { const p = at(d); if (!hitsSolid(footprint(it, p.x, p.z, plc.ry))) return p; }
+  // Står pandan tätt mot väggen: skjut ut saken ur väggen åt det håll som är närmast
+  const p = at(0.4);
+  for (let k = 0; k < 8; k++) {
+    const f = footprint(it, p.x, p.z, plc.ry);
+    const s = solids.find(s => !s.off && (s.lvl || 0) === level && f.x1 < s.x2 && f.x2 > s.x1 && f.z1 < s.z2 && f.z2 > s.z1);
+    if (!s) break;
+    const opts = [[s.x1 - f.x2, 0], [s.x2 - f.x1, 0], [0, s.z1 - f.z2], [0, s.z2 - f.z1]].sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
+    p.x += opts[0][0] + Math.sign(opts[0][0]) * 0.01; p.z += opts[0][1] + Math.sign(opts[0][1]) * 0.01;
+  }
+  return p;
+}
+function hitsSolid(f) {
+  for (const s of solids) if (!s.off && (s.lvl || 0) === level && f.x1 < s.x2 && f.x2 > s.x1 && f.z1 < s.z2 && f.z2 > s.z1) return true;
+  return false;
 }
 function placeOk(x, z) {
   const f = footprint(plc.it, x, z, plc.ry);

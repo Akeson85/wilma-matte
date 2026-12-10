@@ -466,6 +466,14 @@
       <h3>Uppläsning</h3><p class="hint">🔊-knappen finns alltid vid frågan. Med automatisk uppläsning läses varje fråga och förklaring upp direkt.</p>
       <label class="check"><input type="checkbox" id="ttsauto" ${s.tts ? 'checked' : ''}> Läs upp frågorna automatiskt</label>
       <button class="btn" id="ttstest">🔊 Testa rösten</button>
+      <p class="hint" id="ttsinfo"></p>
+      <details class="ttshelp"><summary>Hörs ingen röst? Så installerar du svensk röst</summary>
+        <ol><li>Uppdatera eller installera <b>Speech Services by Google</b> (Talsyntes från Google) i Play Butik.</li>
+        <li>Öppna plattans <b>Inställningar</b> och sök på <b>Text till tal</b>. På Samsung finns det under <b>Allmän hantering → Språk → Text till tal</b>.</li>
+        <li>Välj <b>Google</b> som motor, i stället för Samsung, om den finns.</li>
+        <li>Tryck på kugghjulet bredvid motorn → <b>Installera röstdata</b> → <b>Svenska</b>, och ladda ner rösten.</li>
+        <li>Stäng appen helt (svep bort den) och öppna den igen. Tryck sedan på Testa rösten.</li></ol>
+        <p>Kontrollera också att medievolymen är uppskruvad. Uppläsningen använder medievolymen, inte ringvolymen.</p></details>
       <h3>Säkerhetskopia</h3><p class="hint">Allt sparas bara på den här plattan. Spara en kopia ibland, särskilt innan du rensar webbläsaren.</p>
       <button class="btn" id="exp">⬇️ Ladda ner kopia</button>
       <label class="btn">⬆️ Läs in kopia<input type="file" id="imp" accept=".json" hidden></label>
@@ -479,7 +487,10 @@
     on('saveprize', () => { app().querySelectorAll('[data-prize]').forEach(i => s.prizes[+i.dataset.prize] = i.value.trim()); Store.save(); parent('prizes'); });
     app().querySelectorAll('[data-given]').forEach(c => c.onchange = () => { s.earned[+c.dataset.given].given = c.checked; Store.save(); });
     const ta = $('#ttsauto'); if (ta) ta.onchange = () => { s.tts = ta.checked; Store.save(); };
-    on('ttstest', () => { if (!Speak.say('Hej! 45 + 27 = 60 + 12 = 72. Bra jobbat!')) alert('Den här webbläsaren saknar talsyntes.'); });
+    const showTts = () => { const el = $('#ttsinfo'); if (!el) return; const i = Speak.info();
+      el.innerHTML = !i.ok ? '❌ Webbläsaren saknar talsyntes. Använd Chrome.' : i.sv.length ? `✅ Svensk röst hittad: ${esc(i.using || i.sv[0])}` : i.count ? `⚠️ Plattan har ${i.count} röster men ingen svensk. Följ stegen nedan.` : i.lastFail ? '⚠️ Ingen svensk röst hittades på plattan. Följ stegen nedan.' : '⏳ Inga röster laddade än. Tryck på Testa rösten. Hörs inget, följ stegen nedan.'; };
+    showTts(); setTimeout(showTts, 1500);
+    on('ttstest', () => { if (!Speak.say('Hej! 45 + 27 = 60 + 12 = 72. Bra jobbat!')) alert('Den här webbläsaren saknar talsyntes.'); setTimeout(showTts, 2800); });
     on('savename', () => { s.mascot = $('#mname').value.trim(); Store.save(); parent('settings'); });
     on('exp', () => { const b = new Blob([Store.exportData()], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `matte-kopia-${Store.today()}.json`; a.click(); });
     const imp = $('#imp'); if (imp) imp.onchange = () => { const f = imp.files[0]; if (!f) return; f.text().then(t => { try { Store.importData(t); alert('Kopian är inläst.'); parent('overview'); } catch (e) { alert('Filen gick inte att läsa.'); } }); };
