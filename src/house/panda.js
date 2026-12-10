@@ -7,7 +7,27 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mesh } from './kit.js';
 
 const MODEL_URL = new URL('../models/panda.glb', import.meta.url).href;
-const MODEL_HEIGHT = 1.9;
+export const MODEL_HEIGHT = 1.9;
+// Kläder: fäst på den panda som syns (egen modell eller former)
+let anchors = { top: 1.66, eyeY: 1.36, front: 0.4, headW: 0.8, neckY: 1.02, backZ: -0.4, bodyY: 0.7, bodyR: 0.42 };
+const outfitCbs = [];
+export function onOutfitChange(cb) { outfitCbs.push(cb); }
+export function outfitParent() { return { parent: custom || shapes, a: anchors }; }
+// Mall för kopior (familjen, guldpandan). null = ingen egen modell.
+let template, modelDone = false; const modelCbs = [];
+export function onModel(cb) { if (modelDone) cb(template); else modelCbs.push(cb); }
+function modelLoaded(t) { template = t; modelDone = true; modelCbs.splice(0).forEach(cb => cb(t)); }
+const deepClone = src => { const c = src.clone(true); c.traverse(o => { if (o.isMesh) o.geometry = o.geometry.clone(); }); return c; };
+// En egen kopia av pandamodellen, skalad till MODEL_HEIGHT och riggad om det går
+export function modelCopy() {
+  if (!template) return null;
+  const m = deepClone(template.scene);
+  const b = new Box3().setFromObject(m), size = b.getSize(new Vector3()); m.scale.setScalar(MODEL_HEIGHT / (size.y || 1));
+  const b2 = new Box3().setFromObject(m), c = b2.getCenter(new Vector3()); m.position.set(-c.x, -b2.min.y, -c.z);
+  m.traverse(o => { if (o.isMesh) o.castShadow = true; });
+  let r = null; if (!template.anim) { try { r = autoRig(m); } catch (e) { r = null; } }
+  const g = new Group(); g.add(m); return { g, model: m, rig: r };
+}
 let panda, shapes, custom = null, rig = null, mixer = null, clips = {}, curClip = null, legs = [], arms = [], body, head;
 const add = (geo, color, x, y, z, parent) => mesh(geo, color, x, y, z, parent);
 
@@ -45,6 +65,7 @@ function shadow() {
 function loadCustomPanda() {
   new GLTFLoader().load(MODEL_URL, gltf => {
     const m = gltf.scene;
+    const tpl = { scene: deepClone(m), anim: gltf.animations.length > 0 };
     // Skala till lagom höjd och ställ fötterna på golvet, mitt på pandans plats
     const b = new Box3().setFromObject(m), size = b.getSize(new Vector3());
     const k = MODEL_HEIGHT / (size.y || 1);
@@ -52,7 +73,14 @@ function loadCustomPanda() {
     const b2 = new Box3().setFromObject(m), c = b2.getCenter(new Vector3());
     m.position.set(-c.x, -b2.min.y, -c.z);
     m.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
-    custom = new Group(); custom.add(m); panda.add(custom);
+    custom = new Group(); custom.add(m);
+    // Mått för kläder: var huvudet, ögonen och kroppen sitter
+    m.updateMatrixWorld(true);
+    const bx = re => { let mm = null; m.traverse(o => { if (o.isMesh && re.test(o.name)) mm = o; }); return mm ? new Box3().setFromObject(mm) : null; };
+    const hb = bx(/head|huvud/i), eb = bx(/eye/i), bb = bx(/body|kropp/i);
+    if (hb && bb) anchors = { top: hb.max.y, eyeY: eb ? (eb.min.y + eb.max.y) / 2 : hb.min.y + (hb.max.y - hb.min.y) * 0.45, front: hb.max.z, headW: hb.max.x - hb.min.x, neckY: Math.min(bb.max.y, hb.min.y + 0.05), backZ: bb.min.z, bodyY: (bb.min.y + bb.max.y) / 2, bodyR: (bb.max.x - bb.min.x) / 2 };
+    console.info('Pandahuset: klädmått', JSON.stringify(anchors));
+    panda.add(custom); outfitCbs.forEach(cb => cb());
     shapes.visible = false;
     if (!gltf.animations.length) { try { rig = autoRig(m); } catch (e) { console.warn('Pandahuset: kunde inte rigga modellen', e); } }
     if (gltf.animations.length) {
@@ -62,7 +90,8 @@ function loadCustomPanda() {
       clips.idle = find(/idle|stand|breath/i) || (clips.walk ? null : gltf.animations[0]);
     }
     console.info('Pandahuset: egen pandamodell inläst', gltf.animations.map(a => a.name));
-  }, undefined, () => { /* ingen modellfil: behåll pandan av former */ });
+    modelLoaded(tpl);
+  }, undefined, () => { modelLoaded(null); /* ingen modellfil: behåll pandan av former */ });
 }
 // Modeller utan skelett: gör kroppen till en SkinnedMesh med ben för armar och ben,
 // så att pandan kan gå på riktigt. Bygger på att modellen står i T-pose (armarna rakt ut).
@@ -146,17 +175,19 @@ export function animatePanda(dt, t, k, walkT) {
   if (!custom) return;
   if (mixer) { playClip(k > 0.2 ? 'walk' : 'idle'); mixer.update(dt); }
   const wob = (mixer && clips.walk) ? 0 : rig ? 0.3 : 1;
-  if (rig) {
-    const s2 = Math.sin(walkT), idle = Math.sin(t * 1.6) * 0.05 * (1 - k);
-    rig.armL.rotation.set(-s2 * 0.7 * k, 0, 1.2 + idle);
-    rig.armR.rotation.set(s2 * 0.7 * k + wig, 0, (-1.2 - idle) * (1 - wv) + 1.1 * wv);
-    rig.legL.rotation.x = s2 * 0.55 * k;
-    rig.legR.rotation.x = -s2 * 0.55 * k;
-    rig.spine.rotation.y = s2 * 0.08 * k;
-    if (rig.tail) rig.tail.rotation.y = Math.sin(t * (4 + 6 * k)) * 0.5;
-  }
+  if (rig) poseRig(rig, t, k, walkT, wv);
   custom.rotation.z = Math.sin(walkT) * 0.12 * k * wob;
   custom.position.y = Math.abs(Math.sin(walkT)) * 0.08 * k * wob + Math.sin(t * 2) * 0.01;
+}
+// Rörelser för en riggad modell (pandan och familjen)
+export function poseRig(rig, t, k, walkT, wv = 0) {
+  const s2 = Math.sin(walkT), idle = Math.sin(t * 1.6) * 0.05 * (1 - k), wig = Math.sin(t * 12) * 0.35 * wv;
+  rig.armL.rotation.set(-s2 * 0.7 * k, 0, 1.2 + idle);
+  rig.armR.rotation.set(s2 * 0.7 * k + wig, 0, (-1.2 - idle) * (1 - wv) + 1.1 * wv);
+  rig.legL.rotation.x = s2 * 0.55 * k;
+  rig.legR.rotation.x = -s2 * 0.55 * k;
+  rig.spine.rotation.y = s2 * 0.08 * k;
+  if (rig.tail) rig.tail.rotation.y = Math.sin(t * (4 + 6 * k)) * 0.5;
 }
 // En liten glädjehoppning (när hon hittar något)
 export function cheer(amount) { if (panda) panda.position.y = amount; }
