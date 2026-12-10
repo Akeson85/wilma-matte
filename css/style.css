@@ -339,7 +339,7 @@ body.playing .stars { padding: 6px 14px; }
 
 /* ---------- Uppläsning (talsyntes) ---------- */
 .qcol { position: relative; }
-.speakbtn { position: absolute; top: 0; right: 0; z-index: 2; width: 52px; height: 52px; border-radius: 50%; border: 2px solid #b7e4c7; background: #fff; font-size: 26px; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,.08); }
+.speakbtn { margin-left: auto; margin-right: 8px; height: 40px; padding: 0 14px; border-radius: 999px; border: 2px solid #b7e4c7; background: #fff; font-size: 17px; font-weight: 800; color: #2d6a4f; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,.08); white-space: nowrap; }
 .speakbtn:active, .saybtn:active { transform: scale(.92); background: #e7f6ef; }
 .card { position: relative; }
 .saybtn { position: absolute; top: 6px; right: 6px; width: 40px; height: 40px; border-radius: 50%; border: 2px solid #b7e4c7; background: #fff; font-size: 20px; cursor: pointer; }
