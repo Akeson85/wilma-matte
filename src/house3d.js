@@ -2,12 +2,16 @@
 // Delar: house/kit.js (byggklossar), house/world.js (villan, möbler, saker att leka med), house/panda.js (pandan).
 import {
   WebGLRenderer, Scene, PerspectiveCamera, Color, HemisphereLight, DirectionalLight, Group, SRGBColorSpace, PCFShadowMap,
-  Mesh, PlaneGeometry, MeshBasicMaterial, DoubleSide
+  Mesh, PlaneGeometry, MeshBasicMaterial, DoubleSide, Vector3
 } from 'three';
 import { solids, fades, merge, sprite } from './house/kit.js';
 import { buildWorld, ROOMS, DOORS, START, interactives, cards, roomBits, swing, tramp, sandbox, pond, butterflies, bakery } from './house/world.js';
 import { sfx, unlockAudio, soundOn, setSound } from './house/sfx.js';
-import { createPanda, animatePanda, wave } from './house/panda.js';
+import { PRIZES, makePrize, placeable, animatePrizes } from './house/prizes.js';
+import { initFamily, addMember, updateFamily, members, setName, KINDS } from './house/family.js';
+import { createPanda, animatePanda, wave, outfitParent, onOutfitChange } from './house/panda.js';
+import { CLOTHES, SLOT_NAME, buildCloth, animateClothes } from './house/clothes.js';
+import { B as kB, C as kC, S as kS } from './house/kit.js';
 
 let built = false, running = false, raf = 0, last = 0;
 let renderer, scene, camera, root, sun, hud, card, cardKey = '', toast;
@@ -19,12 +23,14 @@ const area = id => Tasks.AREAS.find(a => a.id === id);
 // ---------- Skyltar ----------
 const FONT = '"Nunito","Segoe UI",Roboto,system-ui,sans-serif';
 function rr(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
+const labels = [];
 function label(text, color) {
-  return sprite((g, w, h) => {
+  return track(sprite((g, w, h) => {
     rr(g, 6, 6, w - 12, h - 12, 40); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 10; g.strokeStyle = color; g.stroke();
     g.fillStyle = '#1f2a24'; g.font = `800 60px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + 4);
-  }, 640, 130, 2.6);
+  }, 640, 130, 2.6));
 }
+function track(s) { labels.push(s); return s; }
 function emoji(ch, scale = 1.0) {
   return sprite((g, w, h) => { g.font = `110px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(ch, w / 2, h / 2 + 8); }, 140, 140, scale);
 }
@@ -65,6 +71,15 @@ function build() {
   console.info('Pandahuset: ' + n + ' sammanslagna delar');
 
   panda = createPanda(root);
+  initFamily({ root, hits });
+  // Garderoben i entrén (kläder till pandan)
+  const wr = new Group(); wr.position.set(11.42, 0, 5.4); wr.rotation.y = Math.PI / 2; root.add(wr);
+  kB(wr, 1.3, 2.0, 0.55, 0xf6efe4, 0, 0, 0); kB(wr, 0.62, 1.85, 0.03, 0xffafcc, -0.33, 0.08, 0.28); kB(wr, 0.62, 1.85, 0.03, 0x90e0ef, 0.33, 0.08, 0.28);
+  kC(wr, 0.03, 0.03, 0.2, 0xe9c46a, -0.06, 0.95, 0.31, 6); kC(wr, 0.03, 0.03, 0.2, 0xe9c46a, 0.06, 0.95, 0.31, 6); kS(wr, 0.12, 0xffc300, 0, 2.15, 0.1, 1, 1, 0.4, 10);
+  wr.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  solids.push({ x1: 11.1, x2: 11.72, z1: 4.72, z2: 6.08 });
+  interactives.push({ kind: 'wardrobe', x: 12.3, z: 5.4, r: 0.7, cool: 0, t: 0 });
+  applyOutfit(); onOutfitChange(applyOutfit);
   // Konfetti (återanvänds)
   const geo = new PlaneGeometry(0.12, 0.08), COLS = [0xe63946, 0xffd166, 0x4ea8de, 0x52b788, 0xff8fab, 0xf4a261];
   for (let i = 0; i < 70; i++) { const m = new Mesh(geo, new MeshBasicMaterial({ color: COLS[i % COLS.length], side: DoubleSide })); m.visible = false; root.add(m); confetti.push({ m, vx: 0, vy: 0, vz: 0, life: 0 }); }
@@ -87,6 +102,7 @@ function refresh() {
     });
   });
   cards.forEach(c => { c.sprite.visible = !found().includes(c.n); });
+  syncPrizes();
   updatePills();
   cardKey = '';
 }
@@ -107,15 +123,24 @@ function makeHud(box) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.25));
   box.appendChild(renderer.domElement);
   hud = document.createElement('div'); hud.className = 'hud';
-  hud.innerHTML = `<div class="htop"><button class="btn hmenu">📋 Meny</button><span class="pill hbam"></span><span class="pill hmed"></span><button class="pill hcards"></button><button class="pill hsound"></button></div>
+  hud.innerHTML = `<div class="htop"><button class="btn hmenu">📋 Meny</button><span class="pill hbam"></span><button class="pill hmed"></button><button class="pill hcards"></button><button class="pill hshopb">🏪 Affär</button><button class="pill hcam">🎥</button><button class="pill hsound"></button></div>
+    <div class="hplace" hidden><button class="btn hrot">↻ Vrid</button><button class="btn primary hok">✓ Ställ här</button><button class="btn hno">✕ Avbryt</button></div>
+    <div class="hover" hidden></div>
     <div class="hcard" hidden></div><div class="htoast" hidden></div>
     <div class="joy" hidden><div class="knob"></div></div>`;
   box.appendChild(hud);
-  card = hud.querySelector('.hcard'); toast = hud.querySelector('.htoast');
+  card = hud.querySelector('.hcard'); toast = hud.querySelector('.htoast'); over = hud.querySelector('.hover');
   hud.querySelector('.hmenu').onclick = () => House.exit();
   const snd = hud.querySelector('.hsound'), showSnd = () => { snd.textContent = soundOn ? '🔊' : '🔇'; snd.setAttribute('aria-label', soundOn ? 'Stäng av ljud' : 'Sätt på ljud'); };
   snd.onclick = () => { unlockAudio(); setSound(!soundOn); showSnd(); sfx.pop(); }; showSnd();
   hud.addEventListener('pointerdown', unlockAudio);
+  hud.querySelector('.hshopb').onclick = openShop;
+  const cam = hud.querySelector('.hcam'), showCam = () => { cam.textContent = camMode() === 'back' ? '🎥 Bakom' : '🎥 Ovanifrån'; };
+  cam.onclick = () => { Store.s.camMode = camMode() === 'back' ? 'top' : 'back'; Store.save(); showCam(); showToast(camMode() === 'back' ? '🎥 Nu ser du pandan bakifrån. Dra uppåt för att gå framåt och åt sidan för att svänga.' : '🎥 Nu ser du huset ovanifrån.', 3500); }; showCam();
+  hud.querySelector('.hrot').onclick = () => { if (plc) { plc.ry = (plc.ry + Math.PI / 2) % (Math.PI * 2); sfx.pop(); } };
+  hud.querySelector('.hok').onclick = confirmPlace;
+  hud.querySelector('.hno').onclick = cancelPlace;
+  hud.querySelector('.hmed').onclick = () => { const nx = PRIZES.find(p => !won(p.n)); showToast(nx ? `🏅 Du har ${House.medals()} medaljer. Vid ${nx.n} medaljer vinner du: ${nx.icon} ${nx.name}!` : '🏅 Du har vunnit allt! Superbra!', 5000); };
   hud.querySelector('.hcards').onclick = () => showToast(`🃏 Det finns 10 sifferkort gömda i huset. Du har hittat ${found().length ? found().slice().sort((a, b) => a - b).join(', ') : 'inga än'}. Några ligger i rummen som är låsta!`, 6000);
 
   const joy = hud.querySelector('.joy'), knob = joy.querySelector('.knob'), R = 60;
@@ -148,7 +173,7 @@ function setCard(key, html, onBtn) {
   const b = card.querySelector('button'); if (b) b.onclick = onBtn;
 }
 const MED = ['🥉', '🥈', '🥇'];
-const PLAY = { swing: 1, tramp: 1, sand: 1, fish: 1, bake: 1 };
+const PLAY = { swing: 1, tramp: 1, sand: 1, fish: 1, bake: 1, wardrobe: 1 };
 const confetti = [];
 function burst(x, y, z, n = 50) {
   let k = 0;
@@ -200,8 +225,158 @@ function nearby() {
       return setCard('lock' + d.room, `<span class="hic">🔒</span><div><b>${nm} (${A.name})</b><p>${why}</p></div>`);
     }
   }
+  if (!plc) for (const it of items) {
+    if (!it.g.visible || it.x === undefined) continue;
+    const f = footprint(it, it.x, it.z, it.ry), cx = Math.max(f.x1, Math.min(pos.x, f.x2)), cz = Math.max(f.z1, Math.min(pos.z, f.z2));
+    if (Math.hypot(cx - pos.x, cz - pos.z) < 0.85) { const p = PRIZES.find(q => q.n === it.n); return setCard('item' + it.n, `<span class="hic">${p.icon}</span><div><b>${p.name}</b><p>Vill du flytta den?</p></div><button class="btn big">Flytta</button>`, () => startPlace(it.n)); }
+  }
   setCard('');
 }
+
+// ---------- Vinster, affären och familjen ----------
+const camMode = () => Store.s.camMode || 'top';
+const won = n => Store.isTest || House.medals() >= n;
+const placedList = () => (Store.s.placed = Store.s.placed || []);
+const famNames = () => (Store.s.family = Store.s.family || {});
+const items = []; // { n, g, w, d, block, s, x, z, ry }
+const QUARTER = ry => Math.abs(Math.round(ry / (Math.PI / 2))) % 2 === 1;
+function footprint(it, x, z, ry) { const q = QUARTER(ry), w = q ? it.d : it.w, d = q ? it.w : it.d; return { x1: x - w / 2, x2: x + w / 2, z1: z - d / 2, z2: z + d / 2 }; }
+function getItem(n) {
+  let it = items.find(i => i.n === n);
+  if (!it) { it = Object.assign({ n, s: null }, makePrize(n, root)); it.g.visible = false; items.push(it); }
+  return it;
+}
+function putItem(it, x, z, ry) {
+  Object.assign(it, { x, z, ry }); it.g.position.set(x, 0, z); it.g.rotation.y = ry; it.g.visible = true;
+  if (it.s) { const i = solids.indexOf(it.s); if (i >= 0) solids.splice(i, 1); it.s = null; }
+  if (it.block) { it.s = footprint(it, x, z, ry); solids.push(it.s); }
+}
+function takeItem(it) { it.g.visible = false; if (it.s) { const i = solids.indexOf(it.s); if (i >= 0) solids.splice(i, 1); it.s = null; } }
+function syncPrizes() {
+  for (const pl of placedList()) if (won(pl.n) && placeable(pl.n)) putItem(getItem(pl.n), pl.x, pl.z, pl.ry);
+  for (const p of PRIZES) if (p.fam && won(p.n)) addMember(p.fam, famNames()[p.fam]);
+}
+// Vinstruta när nya medaljer har kommit
+const queue = [];
+function checkNewPrizes() {
+  const have = Store.isTest ? 0 : House.medals();
+  const seen = Store.s.prizeSeen || 0;
+  if (have > seen) { PRIZES.filter(p => p.n > seen && p.n <= have).forEach(p => queue.push(p)); Store.s.prizeSeen = have; Store.save(); }
+  const cl = Store.isTest ? 0 : CLOTHES.filter(hasCloth).length, cseen = Store.s.clothesSeen || 0;
+  if (cl > cseen) { CLOTHES.slice(cseen, cl).forEach(c => queue.push({ cloth: c })); Store.s.clothesSeen = cl; Store.save(); }
+  if (queue.length && over.hidden) showPrize(queue.shift());
+}
+let over;
+function closeOver() { over.hidden = true; over.innerHTML = ''; if (queue.length) setTimeout(() => showPrize(queue.shift()), 300); }
+function showPrize(p) {
+  sfx.win(); burst(pos.x, 1.6, pos.z, 70);
+  if (p.cloth) {
+    const c = p.cloth;
+    over.innerHTML = `<div class="hbox prize"><div class="pbig">${c.icon}</div><h2>Nya kläder!</h2><p>Du har samlat ${c.at} bambu och vunnit <b>${c.name.toLowerCase()}</b>. Den hänger i garderoben i entrén 👗</p><div class="prow"><button class="btn primary big pwear">Ta på nu!</button><button class="btn plater">Sen</button></div></div>`;
+    over.hidden = false;
+    over.querySelector('.pwear').onclick = () => { outfit()[c.slot] = c.id; Store.save(); applyOutfit(); hop = 0.001; closeOver(); };
+    over.querySelector('.plater').onclick = closeOver;
+    return;
+  }
+  if (p.fam) {
+    const name = famNames()[p.fam] || KINDS[p.fam].def;
+    over.innerHTML = `<div class="hbox prize"><div class="pbig">${p.icon}</div><h2>Ny i familjen!</h2><p><b>${p.name}</b> flyttar in ${p.where}. Vad ska ${p.fam === 'katt' ? 'kattungen' : 'hen'} heta?</p><input class="pname" maxlength="14" value="${name}"><button class="btn primary big pok">Klar!</button></div>`;
+    over.hidden = false;
+    const inp = over.querySelector('.pname');
+    over.querySelector('.pok').onclick = () => { const v = inp.value.trim() || KINDS[p.fam].def; famNames()[p.fam] = v; Store.save(); const m = addMember(p.fam, v); setName(m, v); closeOver(); };
+  } else {
+    over.innerHTML = `<div class="hbox prize"><div class="pbig">${p.icon}</div><h2>Du har vunnit!</h2><p><b>${p.name}</b> väntar i affären 🏪. Ställ ut den var du vill i huset!</p><div class="prow"><button class="btn primary big pshop">Till affären</button><button class="btn plater">Sen</button></div></div>`;
+    over.hidden = false;
+    over.querySelector('.pshop').onclick = () => { closeOver(); openShop(); };
+    over.querySelector('.plater').onclick = closeOver;
+  }
+}
+// Affären: alla vinster. Vunna saker kan ställas ut, flyttas eller tas tillbaka.
+function openShop() {
+  if (plc) cancelPlace();
+  const cards = PRIZES.map(p => {
+    const ok = won(p.n), out = placedList().some(x => x.n === p.n);
+    let st, btn = '';
+    if (!ok) st = `<span class="lock">🔒 ${p.n} ${p.n === 1 ? 'medalj' : 'medaljer'}</span>`;
+    else if (p.fam) { st = `<span class="ok">Bor här ✓</span>`; btn = `<button class="btn sm" data-ren="${p.fam}">Byt namn</button>`; }
+    else if (out) { st = `<span class="ok">Står ute ✓</span>`; btn = `<button class="btn sm" data-move="${p.n}">Flytta</button><button class="btn sm" data-back="${p.n}">Ta in</button>`; }
+    else { st = ''; btn = `<button class="btn primary sm" data-place="${p.n}">Ställ ut</button>`; }
+    const nm = p.fam ? (famNames()[p.fam] || KINDS[p.fam].def) + (p.fam === 'katt' ? ' (kattunge)' : '') : p.name;
+    return `<div class="sitem ${ok ? '' : 'dim'}"><div class="sic">${ok ? p.icon : '🎁'}</div><div class="snm">${ok ? nm : 'Hemlig vinst'}</div>${st}<div class="sbtn">${btn}</div></div>`;
+  }).join('');
+  over.innerHTML = `<div class="hbox shop"><div class="shead"><h2>🏪 Pandaaffären</h2><button class="btn sclose">Stäng</button></div><p class="ssub">Du vinner en ny sak för varje medalj. Du har ${House.medals()} ${House.medals() === 1 ? 'medalj' : 'medaljer'}.</p><div class="sgrid">${cards}</div></div>`;
+  over.hidden = false;
+  over.querySelector('.sclose').onclick = closeOver;
+  over.querySelectorAll('[data-place],[data-move]').forEach(b => { b.onclick = () => { closeOver(); startPlace(+(b.dataset.place || b.dataset.move)); }; });
+  over.querySelectorAll('[data-back]').forEach(b => { b.onclick = () => { const n = +b.dataset.back; takeItem(getItem(n)); Store.s.placed = placedList().filter(x => x.n !== n); Store.save(); sfx.pop(); openShop(); }; });
+  over.querySelectorAll('[data-ren]').forEach(b => { b.onclick = () => { const k = b.dataset.ren, v = (prompt('Vad ska hen heta?', famNames()[k] || KINDS[k].def) || '').trim().slice(0, 14); if (v) { famNames()[k] = v; Store.save(); const m = members.find(x => x.kind === k); if (m) setName(m, v); openShop(); } }; });
+}
+// Ställa ut: saken visas framför pandan tills man trycker "Ställ här"
+let plc = null, plcMark = null;
+function startPlace(n) {
+  const it = getItem(n); takeItem(it);
+  plc = { it, ry: it.ry || 0 }; it.g.visible = true;
+  if (!plcMark) { plcMark = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial({ color: 0x52b788, transparent: true, opacity: 0.45, depthWrite: false })); plcMark.rotation.x = -Math.PI / 2; root.add(plcMark); }
+  plcMark.visible = true; hud.querySelector('.hplace').hidden = false; setCard('');
+  showToast('Gå dit du vill ha saken. Tryck ↻ för att vrida och ✓ när den står bra.', 4500);
+}
+function placeSpot() {
+  const it = plc.it, q = QUARTER(plc.ry), dd = (q ? it.w : it.d), ww = (q ? it.d : it.w);
+  const ahead = 0.75 + Math.max(dd, ww) / 2;
+  return { x: pos.x + Math.sin(heading) * ahead, z: pos.z + Math.cos(heading) * ahead };
+}
+function placeOk(x, z) {
+  const f = footprint(plc.it, x, z, plc.ry);
+  if (f.x1 < -6.2 || f.x2 > 38.2 || f.z1 < -18.5 || f.z2 > 19.2) return false;
+  for (const s of solids) if (!s.off && f.x1 < s.x2 && f.x2 > s.x1 && f.z1 < s.z2 && f.z2 > s.z1) return false;
+  for (const r of ROOMS) { const cx = Math.max(f.x1, Math.min(r.mat[0], f.x2)), cz = Math.max(f.z1, Math.min(r.mat[1], f.z2)); if (Math.hypot(cx - r.mat[0], cz - r.mat[1]) < 1.1) return false; }
+  for (const d of DOORS) { const cx = Math.max(f.x1, Math.min(d.x, f.x2)), cz = Math.max(f.z1, Math.min(d.z, f.z2)); if (Math.hypot(cx - d.x, cz - d.z) < 1.2) return false; }
+  if (Math.hypot(Math.max(f.x1, Math.min(16, f.x2)) - 16, Math.max(f.z1, Math.min(12, f.z2)) - 12) < 1.4) return false; // ytterdörren
+  for (const it of interactives) { const cx = Math.max(f.x1, Math.min(it.x, f.x2)), cz = Math.max(f.z1, Math.min(it.z, f.z2)); if (Math.hypot(cx - it.x, cz - it.z) < it.r) return false; }
+  return true;
+}
+function updatePlace() {
+  const { x, z } = placeSpot(), ok = placeOk(x, z), it = plc.it;
+  it.g.position.set(x, 0, z); it.g.rotation.y = plc.ry;
+  const q = QUARTER(plc.ry); plcMark.scale.set(q ? it.d : it.w, q ? it.w : it.d, 1); plcMark.position.set(x, 0.03, z);
+  plcMark.material.color.set(ok ? 0x52b788 : 0xe63946); plc.ok = ok; plc.x = x; plc.z = z;
+  hud.querySelector('.hok').disabled = !ok;
+}
+function confirmPlace() {
+  if (!plc || !plc.ok) { showToast('Här får den inte plats. Gå lite till!', 2000); return; }
+  const { it, x, z, ry } = plc; putItem(it, x, z, ry);
+  Store.s.placed = placedList().filter(p => p.n !== it.n).concat([{ n: it.n, x: +x.toFixed(2), z: +z.toFixed(2), ry }]); Store.save();
+  endPlace(); sfx.card(); burst(x, 1, z, 25);
+}
+function cancelPlace() {
+  if (!plc) return;
+  const it = plc.it, pl = placedList().find(p => p.n === it.n);
+  if (pl) putItem(it, pl.x, pl.z, pl.ry); else it.g.visible = false;
+  endPlace();
+}
+// ---------- Kläder och garderob ----------
+const outfit = () => (Store.s.outfit = Store.s.outfit || {});
+const hasCloth = c => Store.isTest || (Store.s.stars || 0) >= c.at;
+let outfitG = null;
+function applyOutfit() {
+  if (outfitG && outfitG.parent) outfitG.parent.remove(outfitG);
+  const { parent, a } = outfitParent(); outfitG = new Group(); parent.add(outfitG);
+  Object.values(outfit()).forEach(id => { const c = CLOTHES.find(x => x.id === id); if (c && hasCloth(c)) outfitG.add(buildCloth(id, a)); });
+}
+function openWardrobe() {
+  if (plc) cancelPlace();
+  const cards = CLOTHES.map(c => {
+    const ok = hasCloth(c), on = outfit()[c.slot] === c.id;
+    const btn = !ok ? `<span class="lock">🔒 ${c.at} 🎋</span>` : `<button class="btn sm ${on ? '' : 'primary'}" data-wear="${c.id}">${on ? 'Ta av' : 'Ta på'}</button>`;
+    return `<div class="sitem ${ok ? '' : 'dim'} ${on ? 'worn' : ''}"><div class="sic">${ok ? c.icon : '❔'}</div><div class="snm">${ok ? c.name : 'Hemlig'}</div><div class="sbtn">${btn}</div></div>`;
+  }).join('');
+  const nx = CLOTHES.find(c => !hasCloth(c));
+  over.innerHTML = `<div class="hbox shop"><div class="shead"><h2>👗 Garderoben</h2><button class="btn sclose">Stäng</button></div><p class="ssub">Du har ${Store.s.stars || 0} bambu 🎋. ${nx ? `Vid ${nx.at} bambu får du något nytt!` : 'Du har alla kläder!'} Pandan kan ha en sak på huvudet, ögonen, halsen och ryggen.</p><div class="sgrid">${cards}</div></div>`;
+  over.hidden = false;
+  over.querySelector('.sclose').onclick = closeOver;
+  over.querySelectorAll('[data-wear]').forEach(b => { b.onclick = () => { const c = CLOTHES.find(x => x.id === b.dataset.wear), o = outfit(); if (o[c.slot] === c.id) delete o[c.slot]; else o[c.slot] = c.id; Store.save(); applyOutfit(); sfx.pop(); hop = 0.001; openWardrobe(); }; });
+}
+function endPlace() { plc = null; if (plcMark) plcMark.visible = false; hud.querySelector('.hplace').hidden = true; }
 
 // ---------- Rörelse ----------
 function hits(nx, nz, rad) {
@@ -315,6 +490,7 @@ function trigger(it) {
     case 'clock': it.hour = it.hour % 12 + 1; showToast(`🕒 Visarna snurrar… nu är klockan ${it.hour}!`); break;
     case 'dice': { const a = 1 + (Math.random() * 6 | 0), b = 1 + (Math.random() * 6 | 0); showToast(`🎲 Du slog ${a} och ${b}. ${a} + ${b} = ${a + b}!`); break; }
     case 'bounce': hopsLeft = 3; showToast(it.msg, 3500); break;
+    case 'wardrobe': it.needLeave = true; if (!plc) openWardrobe(); break;
     case 'swing': case 'tramp': case 'sand': case 'fish': case 'bake': it.cool = 1e9; startActivity(it.kind); break;
     default: if (it.msg) showToast(it.msg, 4000);
   }
@@ -386,14 +562,22 @@ function step(dt, t) {
   let ix = input.x, iz = input.z;
   if (keys.arrowleft || keys.a) ix = -1; if (keys.arrowright || keys.d) ix = 1;
   if (keys.arrowup || keys.w) iz = -1; if (keys.arrowdown || keys.s) iz = 1;
-  const mag = Math.min(1, Math.hypot(ix, iz));
-  const target = mag > 0.15 ? 3.8 * mag : 0;
-  speed += (target - speed) * Math.min(1, dt * 10);
-  if (mag > 0.15) {
+  let mag = Math.min(1, Math.hypot(ix, iz)), dirx = 0, dirz = 0;
+  if (camMode() === 'back') {
+    // Bakom pandan: åt sidan = sväng, upp/ner = fram/bak
+    if (Math.abs(ix) > 0.15) heading -= ix * 2.4 * dt;
+    mag = Math.abs(iz) > 0.15 ? Math.min(1, Math.abs(iz)) : 0;
+    const sgn = iz < 0 ? 1 : -0.6; dirx = Math.sin(heading) * sgn; dirz = Math.cos(heading) * sgn;
+  } else if (mag > 0.15) {
     const want = Math.atan2(ix, iz);
     let d = want - heading; d = Math.atan2(Math.sin(d), Math.cos(d));
     heading += d * Math.min(1, dt * 12);
-    const vx = (ix / mag) * speed * dt, vz = (iz / mag) * speed * dt;
+    dirx = ix / mag; dirz = iz / mag;
+  }
+  const target = mag > 0.15 ? 3.8 * mag : 0;
+  speed += (target - speed) * Math.min(1, dt * 10);
+  if (mag > 0.15) {
+    const vx = dirx * speed * dt, vz = dirz * speed * dt;
     if (!hits(pos.x + vx, pos.z, RAD)) pos.x += vx;
     else if (!hits(pos.x + vx, pos.z + 0.05, RAD)) { pos.x += vx; pos.z += 0.05; } // glid förbi hörn
     else if (!hits(pos.x + vx, pos.z - 0.05, RAD)) { pos.x += vx; pos.z -= 0.05; }
@@ -419,13 +603,24 @@ function step(dt, t) {
     b.pulse.visible = b.icon.visible;
     const pp = (t * 0.8 + r.id * 0.3) % 1; b.pulse.scale.setScalar(1 + pp * 0.6); b.pulse.material.opacity = 0.7 * (1 - pp);
   });
+  if (camMode() === 'back') {
+    // Bakom pandan: skyltar nära kameran skymmer, göm dem
+    ROOMS.forEach(r => { const b = roomBits[r.id]; if (b.icon.visible && Math.hypot(pos.x - r.mat[0], pos.z - r.mat[1]) < 2.6) { b.icon.visible = false; b.pulse.visible = false; b.icon.userData.hid = true; } else if (b.icon.userData.hid && Math.hypot(pos.x - r.mat[0], pos.z - r.mat[1]) >= 2.6) { b.icon.visible = House.isOpen(r.id); b.icon.userData.hid = false; } });
+    labels.forEach(l => { l.visible = camera.position.distanceTo(l.position) > 4.5; });
+  } else { labels.forEach(l => { l.visible = true; }); ROOMS.forEach(r => { const b = roomBits[r.id]; if (b.icon.userData.hid) { b.icon.visible = House.isOpen(r.id); b.icon.userData.hid = false; } }); }
   updateInteractives(dt, t);
   updateCards(dt, t);
   updateConfetti(dt); updateNature(dt, t); updateMarkers(t);
+  animatePrizes(items, t);
+  if (outfitG) animateClothes(outfitG, t, Math.min(1, speed / 3.8));
+  const greet = updateFamily(dt, t, pos.x, pos.z); if (greet && !plc) { showToast(greet, 4000); sfx.pop(); }
+  if (plc) updatePlace();
 
   // Väggar mellan kameran och pandan blir genomskinliga
   for (const f of Object.values(fades)) {
-    const hide = f.z > pos.z + 0.25 && f.z < pos.z + 9 && f.x2 > pos.x - 6.5 && f.x1 < pos.x + 6.5;
+    const hide = camMode() === 'back'
+      ? f.z > Math.min(pos.z, camera.position.z) - 0.3 && f.z < Math.max(pos.z, camera.position.z) + 0.3 && f.x2 > Math.min(pos.x, camera.position.x) - 0.5 && f.x1 < Math.max(pos.x, camera.position.x) + 0.5
+      : f.z > pos.z + 0.25 && f.z < pos.z + 9 && f.x2 > pos.x - 6.5 && f.x1 < pos.x + 6.5;
     const want = hide ? 0.14 : 1;
     if (Math.abs(f.op - want) < 0.005) continue;
     f.op += (want - f.op) * Math.min(1, dt * 7);
@@ -435,7 +630,18 @@ function step(dt, t) {
 
   followCamera(dt);
 }
+const camV = new Vector3();
 function followCamera(dt) {
+  if (camMode() === 'back' && !debug.camOff) {
+    // Kameran bakom pandan, men aldrig inne i en vägg
+    let dist = 3.4; const bx = -Math.sin(heading), bz = -Math.cos(heading);
+    for (let d = 0.4; d <= 3.4; d += 0.2) if (hits(pos.x + bx * d, pos.z + bz * d, 0.12)) { dist = Math.max(0.6, d - 0.3); break; }
+    camV.set(pos.x + bx * dist, 1.5 + dist * 0.28, pos.z + bz * dist);
+    camera.position.lerp(camV, Math.min(1, dt * 6));
+    camera.lookAt(pos.x - bx * 1.6, 1.0, pos.z - bz * 1.6);
+    sun.position.set(pos.x - 6, 15, pos.z + 5); sun.target.position.set(pos.x, 0, pos.z - 1);
+    return;
+  }
   const portrait = camera.aspect < 1;
   const off = debug.camOff || (portrait ? [0, 14.5, 9.8] : [0, 9.2, 6.6]);
   const f = Math.min(1, dt * 4);
@@ -486,7 +692,8 @@ export function show(box) {
   if (firstShow) { firstShow = false; showToast('🐼 Välkommen hem! Dra med fingret för att gå. Ställ dig på en lysande matta för att öva, och leta efter de 10 gömda sifferkorten 🃏', 8000); }
   else { const fresh = ROOMS.find(r => House.isOpen(r.id) && !seen[r.id]); if (fresh) showToast(`🎉 ${fresh.name} är öppet nu!`); }
   ROOMS.forEach(r => { if (House.isOpen(r.id)) seen[r.id] = true; });
+  setTimeout(checkNewPrizes, 600);
   if (!running) { running = true; last = performance.now(); raf = requestAnimationFrame(loop); }
 }
-export const debug = { pos, input, keys, camOff: null, noAdapt: false, perf, solids, interactives, get act() { return act; } };
-export function hide() { running = false; cancelAnimationFrame(raf); input.x = input.z = 0; }
+export const debug = { pos, input, keys, camOff: null, noAdapt: false, perf, solids, interactives, items, members, startPlace, confirmPlace, openShop, get plc() { return plc; }, openWardrobe, applyOutfit, get act() { return act; } };
+export function hide() { if (plc) cancelPlace(); running = false; cancelAnimationFrame(raf); input.x = input.z = 0; }
