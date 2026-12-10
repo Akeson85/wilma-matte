@@ -118,9 +118,8 @@
     const dots = P.tasks.map((_, k) => `<span class="dot ${k < P.i ? 'past' : k === P.i ? 'now' : ''}"></span>`).join('');
     app().innerHTML = `${topbar(P.mode === 'start' || P.mode === 'key' ? 'home' : 'area:' + P.area)}
       <div class="play">
-        <div class="phead"><b>${title}</b><div class="dots">${dots}</div></div>
+        <div class="phead"><b>${title}</b>${Speak.ok ? '<button class="speakbtn" id="speakbtn" aria-label="Läs upp frågan">🔊 Läs upp</button>' : ''}<div class="dots">${dots}</div></div>
         <div class="qcol">
-          ${Speak.ok ? '<button class="speakbtn" id="speakbtn" aria-label="Läs upp frågan">🔊</button>' : ''}
           ${P.scaf && t.steps.length ? `<div class="stagebadge s${P.stage}">${STAGE[P.stage]}</div>` : ''}
           ${t.kind === 'strategi' ? '<div class="tag big">💭 Hur kan man tänka?</div>' : ''}
           ${t.parts ? eqHtml(t) : `<div class="prompt">${t.prompt}</div>`}
