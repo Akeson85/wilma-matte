@@ -161,14 +161,26 @@ export function createPanda(parent) {
   return panda;
 }
 // k = hur mycket pandan går (0..1), walkT = gångfas
-let waveAmt = 0, waveOn = false;
+let waveAmt = 0, waveOn = false, sitOn = false, carryOn = false;
 export function wave(on) { waveOn = on; }
+// Sitta (på gungan): benen rakt fram. Bära: armarna framåt.
+export function sit(on) { sitOn = on; }
+export function carry(on) { carryOn = on; }
+// Höfthöjd över pandans fötter (där rumpan ska vila på en sits)
+const _v = new Vector3(), _w = new Vector3();
+export function hipHeight() {
+  if (!panda) return 0.55;
+  panda.updateMatrixWorld(true); panda.getWorldPosition(_w);
+  const leg = custom && rig ? rig.legL : legs[0];
+  if (!leg || (custom && !rig && !custom.visible)) return 0.55;
+  leg.getWorldPosition(_v); return Math.max(0.2, _v.y - _w.y);
+}
 export function animatePanda(dt, t, k, walkT) {
   waveAmt += ((waveOn && k < 0.2 ? 1 : 0) - waveAmt) * Math.min(1, dt * 6);
   const wv = waveAmt, wig = Math.sin(t * 12) * 0.35 * wv;
   const sw = Math.sin(walkT) * 0.7 * k;
-  legs[0].rotation.x = sw; legs[1].rotation.x = -sw;
-  arms[0].rotation.x = -sw * 0.8; arms[1].rotation.x = sw * 0.8 * (1 - wv) - 2.6 * wv; arms[1].rotation.z = wig;
+  legs[0].rotation.x = sitOn ? -1.45 : sw; legs[1].rotation.x = sitOn ? -1.45 : -sw;
+  arms[0].rotation.x = carryOn ? -1.4 : sitOn ? -2.6 : -sw * 0.8; arms[1].rotation.x = carryOn ? -1.4 : sitOn ? -2.6 : sw * 0.8 * (1 - wv) - 2.6 * wv; arms[1].rotation.z = wig;
   body.position.y = 0.68 + Math.abs(Math.sin(walkT)) * 0.06 * k + Math.sin(t * 2) * 0.01;
   head.position.y = 1.3 + Math.abs(Math.sin(walkT)) * 0.05 * k + Math.sin(t * 2) * 0.015;
   head.rotation.z = Math.sin(t * 1.3) * 0.06 * (1 - k);
@@ -176,6 +188,9 @@ export function animatePanda(dt, t, k, walkT) {
   if (mixer) { playClip(k > 0.2 ? 'walk' : 'idle'); mixer.update(dt); }
   const wob = (mixer && clips.walk) ? 0 : rig ? 0.3 : 1;
   if (rig) poseRig(rig, t, k, walkT, wv);
+  if (rig && sitOn) { rig.legL.rotation.x = rig.legR.rotation.x = -1.45; rig.armL.rotation.set(-0.5, 0, 2.2); rig.armR.rotation.set(-0.5, 0, -2.2); }
+  if (rig && carryOn && !sitOn) { rig.armL.rotation.set(-1.3, 0, 0.5); rig.armR.rotation.set(-1.3, 0, -0.5); }
+  if (sitOn || carryOn) { custom.rotation.z = 0; custom.position.y = 0; return; }
   custom.rotation.z = Math.sin(walkT) * 0.12 * k * wob;
   custom.position.y = Math.abs(Math.sin(walkT)) * 0.08 * k * wob + Math.sin(t * 2) * 0.01;
 }
