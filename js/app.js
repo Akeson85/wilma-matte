@@ -113,7 +113,7 @@
     const ex = P.stage === 0 && t.gi !== undefined ? (P.example = P.example || Tasks.example(t)) : null;
     const st = helpStep(t);
     const showVis = P.shown && st.visual;
-    const parthint = t.parts ? (P.stage < 2 || P.shown ? `<div class="sub parthint">👉 ${t.parts[P.part].hint}</div>` : '<div class="sub parthint">💪 Skriv mellanleden själv</div>') : '';
+    const parthint = t.parts ? (P.stage < 2 || P.shown ? `<div class="sub parthint">👉 ${t.parts[P.part].hint}</div>` : `<div class="sub parthint">${t.parts.length > 1 ? '💪 Skriv mellanleden själv' : t.sub || ''}</div>`) : '';
     const title = P.mode === 'exam' ? `🏆 ${LV[P.level]}-prov` : P.mode === 'start' ? '🚀 Startkoll' : P.mode === 'key' ? '🔑 Nyckeluppgift' : `Öva ${LV[P.level]}`;
     const dots = P.tasks.map((_, k) => `<span class="dot ${k < P.i ? 'past' : k === P.i ? 'now' : ''}"></span>`).join('');
     app().innerHTML = `${topbar(P.mode === 'start' || P.mode === 'key' ? 'home' : 'area:' + P.area)}
@@ -134,7 +134,7 @@
       <div id="feedback"></div>`;
     bindAnswer(t);
     // Talsyntes: 🔊 läser frågan. Automatisk uppläsning kan slås på i föräldravyn.
-    const sayQ = () => Speak.say(t.parts ? `${t.eq[0]}. ${t.parts[P.part].hint}` : `${t.prompt}. ${t.sub || ''}`);
+    const sayQ = () => Speak.say(t.parts && P.stage < 2 ? `${t.prompt}. ${t.parts[P.part].hint}` : `${t.prompt}. ${t.sub || ''}`);
     const sb = $('#speakbtn'); if (sb) sb.onclick = sayQ;
     if (Store.s.tts && !(P.stage === 0 && P.example && !P.exShown) && P.saidFor !== P.i + '.' + P.part) { P.saidFor = P.i + '.' + P.part; setTimeout(sayQ, 250); }
     app().querySelectorAll('.hint-steps').forEach(c => addSay(c));
@@ -161,11 +161,11 @@
     const text = last && last !== st && ex.steps.length > 1 ? `${st.text} ${last.text}` : st.text;
     const fb = $('#feedback');
     fb.innerHTML = `<div class="card example">${mix('happy', 70)}<div><h3>👀 Titta först! Så här gör man</h3>
-      <p class="exq"><b>Exempel:</b> ${ex.eq ? ex.eq[0] : ex.prompt}</p>
+      <p class="exq"><b>Exempel:</b> ${ex.eq && ex.parts.length > 1 ? ex.eq[0] : ex.prompt}</p>
       ${st.visual ? `<div class="visual replayable">${st.visual}</div><button class="btn ghost replay">▶ Visa igen</button>` : ''}
       <p>${text}</p><button class="btn primary big" id="extry">💪 Nu provar jag!</button></div></div>`;
     bindReplay(fb); addSay(fb.querySelector('.card'));
-    if (Store.s.tts) Speak.say(`Titta först. Exempel: ${ex.eq ? ex.eq[0] : ex.prompt}. ${text}`);
+    if (Store.s.tts) Speak.say(`Titta först. Exempel: ${ex.eq && ex.parts.length > 1 ? ex.eq[0] : ex.prompt}. ${text}`);
     $('#extry').onclick = () => { fb.innerHTML = ''; Speak.stop(); const sb = $('#speakbtn'); if (Store.s.tts && sb) sb.click(); };
   }
   function helpCard(st) {

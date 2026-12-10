@@ -152,6 +152,64 @@
     return wrap(400, 150, `${s}<g class="pop" style="animation-delay:.6s"><text x="80" y="95" text-anchor="middle" font-size="22" font-weight="bold" fill="${C.green}">= ${total}</text></g>
       <g class="pop" style="animation-delay:1.6s"><text x="320" y="95" text-anchor="middle" font-size="18" font-weight="bold" fill="${C.purple}">ska bli ${total}</text></g>`);
   }
+  // Våg för öppna utsagor. L och R: listor med termer {n, minus, missing}. anim=false: startbilden (lutande våg, ? där talet fattas).
+  // anim=true: prickarna läggs i, det som fattas fylls i (eller stryks), vågen rätar upp sig och båda summorna visas.
+  function balanceEq(L, R, anim = true) {
+    const W = 520, PX = [24, 286], PY = 70, D = v => `animation-delay:${v.toFixed(2)}s`;
+    const val = side => side.reduce((n, t) => n + (t.missing && !anim ? 0 : t.minus ? -t.n : t.n), 0);
+    const known = side => side.reduce((n, t) => n + (t.missing ? 0 : t.minus ? -t.n : t.n), 0);
+    const kl = known(L), kr = known(R), ang = kl === kr ? 0 : (kl > kr ? -7 : 7);
+    let beam = '', after = '', t = .3, tFill;
+    const cols = [C.fill, C.fill2];
+    const sideDots = (side, si) => {
+      const x0 = PX[si], dots = [];
+      let html = '', ci = 0, missBefore = 0;
+      const pos = k => [x0 + 14 + (k % 10) * 20.5, 26 + Math.floor(k / 10) * 21];
+      side.forEach(term => {
+        if (!term.minus) {
+          const col = cols[ci++ % 2];
+          for (let k = 0; k < (term.missing && !anim ? 0 : term.n); k++) {
+            const [x, y] = pos(dots.length); dots.push([x, y]);
+            if (term.missing) {
+              if (anim) html += `<circle cx="${x}" cy="${y}" r="7.5" fill="none" stroke="#9aa5b1" stroke-width="1.6" stroke-dasharray="3 2"/><circle class="pop" data-f="1" style="--k:${k}" cx="${x}" cy="${y}" r="7.5" fill="${C.green}"/>`;
+            } else html += `<circle class="pop" style="${D(t += .05)}" cx="${x}" cy="${y}" r="7.5" fill="${col}"/>`;
+          }
+          if (term.missing) missBefore = term.n;
+          if (term.missing && !anim) { const [x, y] = pos(dots.length); dots.push(Object.assign([x, y], { gone: true })); html += `<circle cx="${x + 6}" cy="${y}" r="11" fill="#fff" stroke="${C.ink}" stroke-width="2" stroke-dasharray="4 3"/><text x="${x + 6}" y="${y + 6}" text-anchor="middle" font-size="16" font-weight="bold" fill="${C.ink}">?</text>`; }
+        } else {
+          // Minus: stryk de sista prickarna
+          const live = dots.filter(d => !d.gone);
+          if (term.missing && !anim) { html += `<text x="${x0 + 200}" y="62" text-anchor="end" font-size="15" font-weight="bold" fill="${C.ink}">− ?</text>`; return; }
+          for (let k = 0; k < term.n; k++) {
+            const d = live[live.length - 1 - k]; if (!d) break; d.gone = true;
+            const cross = `<path d="M${d[0] - 8},${d[1] - 8} L${d[0] + 8},${d[1] + 8} M${d[0] + 8},${d[1] - 8} L${d[0] - 8},${d[1] + 8}" stroke="${C.ink}" stroke-width="3" stroke-linecap="round"/>`;
+            html += term.missing || missBefore ? `<g class="pop" data-f="1" style="--k:${k + missBefore}">${cross}</g>` : `<g class="pop" style="${D(t += .08)}">${cross}</g>`;
+          }
+        }
+      });
+      return html;
+    };
+    const label = (side, si) => side.map((tm, i) => `${i ? (tm.minus ? ' − ' : ' + ') : ''}${tm.missing ? '?' : tm.n}`).join('');
+    [L, R].forEach((side, si) => {
+      beam += `<rect x="${PX[si]}" y="10" width="214" height="${PY - 14}" rx="10" fill="#fff8e1" stroke="${C.ink}" stroke-width="2"/>`;
+      beam += sideDots(side, si);
+      beam += `<text x="${PX[si] + 107}" y="${PY + 26}" text-anchor="middle" font-size="20" font-weight="bold" fill="${C.ink}">${label(side, si)}</text>`;
+    });
+    tFill = t + .5;
+    // Fyll i tidpunkter för det som fattas
+    beam = beam.replace(/data-f="1" style="--k:(\d+)"/g, (m, k) => `style="${D(tFill + k * .12)}"`);
+    const miss = [...L, ...R].find(x => x.missing), tLevel = tFill + [...L, ...R].reduce((n, x) => n + (x.missing || x.minus ? x.n : 0), 0) * .12 + .4;
+    let s = `<polygon points="${W / 2},${PY} ${W / 2 - 22},${PY + 44} ${W / 2 + 22},${PY + 44}" fill="${C.ink}"/>`;
+    const g = anim ? `<g class="tilt" style="transform-origin:${W / 2}px ${PY}px;transform:rotate(${ang}deg);${D(tLevel)}">` : `<g transform="rotate(${ang} ${W / 2} ${PY})">`;
+    s += `${g}<line x1="20" y1="${PY}" x2="${W - 20}" y2="${PY}" stroke="${C.ink}" stroke-width="6" stroke-linecap="round"/>${beam}</g>`;
+    if (anim) {
+      const v = val(L);
+      [0, 1].forEach(si => { s += `<text class="pop" style="${D(tLevel + .9)}" x="${PX[si] + 107}" y="${PY + 54}" text-anchor="middle" font-size="22" font-weight="bold" fill="${C.green}">= ${v}</text>`; });
+      s += `<text class="pop" style="${D(tLevel + 1.3)}" x="${W / 2}" y="${PY + 70}" text-anchor="middle" font-size="15" font-weight="bold" fill="${C.green}">lika mycket!</text>`;
+      s += sparkles(W / 2, PY + 52, 70, tLevel + 1.3);
+    }
+    return wrap(W, anim ? PY + 92 : PY + 64, `<g transform="translate(0 14)">${s}</g>`);
+  }
   // Pizza där bitarna räknas en i taget
   function pizzaAnim(parts, shaded, r = 70) {
     let s = pizza(parts, shaded, false, r).replace(/^<svg[^>]*>|<\/svg>$/g, '');
@@ -439,5 +497,5 @@
     return wrap(n * u + 20, n * u + 20, s);
   }
 
-  window.Vis = { talsort, clockAnim, rulerAnim, balanceAnim, pizzaAnim, barsDiff, tallyAnim, fillAnim, share, dotsAnim, miniPanda, tenFrames, bundles, numberLine, grid, groups, balance, pizza, dots, clock, ruler, bars, shape, twoBars, tally, robotGrid, C };
+  window.Vis = { balanceEq, talsort, clockAnim, rulerAnim, balanceAnim, pizzaAnim, barsDiff, tallyAnim, fillAnim, share, dotsAnim, miniPanda, tenFrames, bundles, numberLine, grid, groups, balance, pizza, dots, clock, ruler, bars, shape, twoBars, tally, robotGrid, C };
 })();
