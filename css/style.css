@@ -355,3 +355,7 @@ label.check input { width: 24px; height: 24px; }
 @keyframes tiltlevel { to { transform: rotate(0deg); } }
 @media print { .vis .tilt { animation: none; } }
 .card:has(> .saybtn) { padding-right: 52px; }
+.tts-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 9999; background: #2b2d42; color: #fff; padding: 12px 18px; border-radius: 14px; font-size: 17px; max-width: 90vw; box-shadow: 0 6px 20px rgba(0,0,0,.25); }
+.ttshelp { margin: 8px 0 14px; background: #f3faf6; border-radius: 12px; padding: 8px 12px; }
+.ttshelp summary { font-weight: 700; cursor: pointer; }
+.ttshelp li { margin: 4px 0; }
