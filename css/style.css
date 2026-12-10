@@ -366,5 +366,5 @@ label.check input { width: 24px; height: 24px; }
 .hbtn span { font-size: 13px; font-weight: 800; margin-top: 2px; }
 .hbtn:active { transform: scale(.92); }
 .hbtn.hgrab { background: #f4a261; }
-.hbtn[hidden] { display: none; }
+.hbtn[hidden], .hback[hidden] { display: none; }
 .hud:has(.hcard:not([hidden])) .hact, .hud:has(.hplace:not([hidden])) .hact { bottom: 130px; }

@@ -97,6 +97,7 @@ function pickTarget(m) {
 export function updateFamily(dt, t, px, pz) {
   let greet = null;
   for (const m of members) {
+    if (m.played) continue; // barnet spelar som den här just nu
     const K = KINDS[m.kind], dP = Math.hypot(px - m.x, pz - m.z);
     let moving = 0;
     if (dP < 1.9) {
@@ -130,6 +131,12 @@ export function updateFamily(dt, t, px, pz) {
   return greet;
 }
 
+// Animera en familjemedlem som barnet styr (k = hur mycket den går)
+export function animateAvatar(m, t, k, walkT, wv = 0) {
+  if (m.rig) poseRig(m.rig, t, k, walkT, wv);
+  else if (m.cat) { m.cat.legs.forEach((l, i) => { l.rotation.x = Math.sin(walkT * 1.5 + (i % 2 ? Math.PI : 0) + (i > 1 ? Math.PI : 0)) * 0.6 * k; }); m.cat.tail.rotation.z = Math.sin(t * 3) * 0.4; }
+  else if (m.body) m.body.position.y = Math.abs(Math.sin(walkT)) * 0.06 * k;
+}
 // Guldpandan (vinst 21): en kopia av pandan i guld på en sockel
 registerBuild(21, { solid: [0.9, 0.9], b: g => {
   C(g, 0.45, 0.5, 0.45, 0xf6efe4, 0, 0, 0, 16);
