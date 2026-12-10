@@ -1,6 +1,6 @@
 // Gör att appen fungerar utan internet. Höj VERSION när filer ändras.
-const VERSION = 'v15';
-const FILES = ['./', 'index.html', 'css/style.css', 'js/svg.js', 'js/tasks.js', 'js/store.js', 'js/house.js', 'js/house3d.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'img/bambu.svg'];
+const VERSION = 'v16';
+const FILES = ['./', 'index.html', 'css/style.css', 'js/svg.js', 'js/tasks.js', 'js/store.js', 'js/house.js', 'js/house3d.js', 'js/speak.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'img/bambu.svg'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
