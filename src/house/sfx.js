@@ -33,6 +33,7 @@ export const sfx = {
   count(i) { tone(SCALE[Math.min(i, SCALE.length - 1)], 0.25, { type: 'triangle', vol: 0.25 }); },
   boing() { tone(180, 0.35, { type: 'sine', vol: 0.35, slide: 2.6 }); },
   whoosh() { noise(0.5, { vol: 0.12, freq: 700 }); },
+  knock() { tone(140, 0.09, { type: 'square', vol: 0.18, slide: 0.6 }); noise(0.06, { vol: 0.2, freq: 900 }); },
   pop() { tone(660, 0.12, { type: 'square', vol: 0.08, slide: 1.8 }); },
   dig() { noise(0.18, { vol: 0.25, freq: 2500 }); },
   splash() { noise(0.35, { vol: 0.22, freq: 1800 }); tone(900, 0.15, { vol: 0.08, slide: 0.5, delay: 0.05 }); },

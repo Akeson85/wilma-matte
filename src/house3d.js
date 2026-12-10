@@ -11,11 +11,12 @@ import { PRIZES, makePrize, placeable, animatePrizes } from './house/prizes.js';
 import { initFamily, addMember, updateFamily, members, setName, KINDS, animateAvatar } from './house/family.js';
 import { createPanda, animatePanda, wave, outfitParent, onOutfitChange, sit, carry, hipHeight } from './house/panda.js';
 import { CLOTHES, SLOT_NAME, buildCloth, animateClothes } from './house/clothes.js';
+import { buildRoomPlays, ROOMPLAY } from './house/rooms.js';
 import { B as kB, C as kC, S as kS } from './house/kit.js';
 
 let built = false, running = false, raf = 0, last = 0;
 let renderer, scene, camera, root, sun, hud, card, cardKey = '', toast;
-let panda, hopsLeft = 0;
+let panda, hopsLeft = 0, stairSign = null;
 const pos = { x: START.x, z: START.z }; let heading = Math.PI, walkT = 0, speed = 0, hop = 0;
 const input = { x: 0, z: 0 }, keys = {};
 let level = 0, upGroup = null; // 0 = bottenvåning, 1 = övervåning
@@ -83,6 +84,10 @@ function build() {
   upGroup.children.forEach(m => { if (m.isMesh && fadeMats2.has(m.material)) m.castShadow = false; });
   upGroup.position.y = UP_Y; upGroup.visible = false;
 
+  // Lekar i rummen (torn, dans, fruktsallad, duka, bubbelbad, fågelholk, bowling)
+  buildRoomPlays(root, interactives); Object.keys(ROOMPLAY).forEach(k => { PLAY[k] = 1; });
+  // Skylt vid trappans nedersta steg
+  stairSign = emoji('⬆️', 0.55); stairSign.position.set(20.6, 1.3, -2.3); root.add(stairSign);
   panda = createPanda(root);
   initFamily({ root, hits: (x, z, r) => hits(x, z, r, 0) });
   // Garderoben i entrén (kläder till pandan)
@@ -243,7 +248,10 @@ function updateNature(dt, t) {
   const r = pond.ring; if (r.material.opacity > 0) { r.material.opacity = Math.max(0, r.material.opacity - dt * 0.8); r.scale.multiplyScalar(1 + dt * 2.5); }
 }
 function nearby() {
-  if (!level && !upOpen() && Math.hypot(pos.x - 20.45, pos.z + 2.35) < 1.3) return setCard('uplock', `<span class="hic">🔒</span><div><b>Övervåningen</b><p>Ett stort pris! Trappan öppnas när du har ${UP_NEED} medaljer. Du har ${House.medals()}.</p></div>`);
+  if (act) return setCard('');
+  const atStairs = !level && !act && pos.x > 17.3 && pos.x < 21 && pos.z > -3.0 && pos.z < -1.7;
+  if (atStairs && upOpen() && !carried) return setCard('upgo', `<span class="hic">🪜</span><div><b>Trappan</b><p>Gå upp till övervåningen!</p></div><button class="btn primary big">⬆️ Gå upp</button>`, () => climb(true));
+  if (atStairs && !upOpen()) return setCard('uplock', `<span class="hic">🔒</span><div><b>Övervåningen</b><p>Ett stort pris! Trappan öppnas när du har ${UP_NEED} medaljer. Du har ${House.medals()}.</p></div>`);
   if (level) return nearbyItems();
   for (const r of ROOMS) {
     const A = area(r.id);
@@ -573,6 +581,10 @@ const RAD = 0.46;
 
 // ---------- Gunga och studsmatta: pandan räknar ----------
 let act = null; // { kind, t, n, cycle }
+const playApi = {
+  stand(x, z, h, y = 0) { pos.x = x; pos.z = z; heading = h; panda.position.set(x, y, z); panda.rotation.set(0, h, 0); },
+  say: (html, ms) => showToast(html, ms), big: (n, text) => bigToast(n, text), sfx, burst: (x, y, z, n) => burst(x, y, z, n), sit, hip: () => hipHeight(),
+};
 function bigToast(n, text) { showToast(`<span class="bignum">${n}</span>${text ? '<br>' + text : ''}`, 2500); }
 const ACT = {
   swing: { step: 2, goal: 20, intro: '🌈 Nu gungar vi! Räkna med mig i 2-steg…', done: 'Du räknade i 2-steg hela vägen till 20! 🎉' },
@@ -604,10 +616,16 @@ function setLevel(l) {
 }
 // Trappan: gå upp eller ner (ca 2 sekunder)
 const STAIR_UP = [[20.6, -3.4, 0, 0.35], [17.45, -3.4, 2.8, 1.75], [16.95, -3.4, 2.8, 2.1]];
+// Gå upp från var som helst längs trappan: först bort till nedersta steget, sedan uppför
+function climb(up) {
+  if (act || carried) return;
+  const d = Math.hypot(pos.x - 20.6, pos.z + 2.45), t0 = Math.min(1.4, d / 3);
+  act = { kind: 'stairs', t: 0, up, x0: pos.x, z0: pos.z, P: up && d > 0.4 ? [[20.6, -2.45, 0, t0], ...STAIR_UP.map(p => [p[0], p[1], p[2], p[3] + t0])] : null }; setCard('');
+}
 const STAIR_DOWN = [[17.45, -3.4, 2.8, 0.3], [20.6, -3.4, 0, 1.7], [20.45, -2.4, 0, 2.0]];
 function updateStairs(dt) {
   act.t += dt;
-  const P = act.up ? STAIR_UP : STAIR_DOWN;
+  const P = act.P || (act.up ? STAIR_UP : STAIR_DOWN);
   let prev = [act.x0, act.z0, act.up ? 0 : 2.8, 0], k = P.length - 1;
   for (let i = 0; i < P.length; i++) { if (act.t <= P[i][3]) { k = i; break; } prev = P[i]; }
   const cur = P[k], f = act.t >= cur[3] ? 1 : Math.max(0, (act.t - prev[3]) / (cur[3] - prev[3]));
@@ -635,6 +653,11 @@ function updateSlide(dt) {
 function updateActivity(dt) {
   if (act.kind === 'stairs') return updateStairs(dt);
   act.t += dt;
+  if (act.play) {
+    const fin = act.play.update(dt, act.s, playApi, act.t); act.endT = act.s.endT;
+    if (fin) { const e = act.play.exit; sit(false); panda.rotation.set(0, 0, 0); pos.x = e[0]; pos.z = e[1]; act = null; hop = 0.001; idleT = 0; }
+    return;
+  }
   if (act.kind === 'slide') return updateSlide(dt);
   const A = ACT[act.kind], end = act.n >= A.goal;
   if (act.kind === 'swing') {
@@ -705,6 +728,7 @@ function updateActivity(dt) {
 // ---------- Saker att leka med ----------
 function trigger(it) {
   if (carried && (PLAY[it.kind] || it.kind === 'stairs')) { it.needLeave = true; showToast('✋ Släpp det du bär först, så kan du leka här!', 2500); return; }
+  if (ROOMPLAY[it.kind]) { it.cool = 1e9; act = { kind: it.kind, t: 0, play: ROOMPLAY[it.kind], s: {} }; setCard(''); showToast(act.play.intro, 2600); act.play.start(act.s, playApi); return; }
   it.cool = 3.5; it.t = 0; hop = 0.001;
   if (!PLAY[it.kind] && it.kind !== 'stairs') sfx.pop();
   const o = it.obj;
@@ -760,6 +784,7 @@ function updateInteractives(dt, t) {
   }
 }
 function updateMarkers(t) {
+  if (stairSign) { stairSign.visible = !level; stairSign.position.y = 1.3 + Math.sin(t * 3) * 0.12; }
   for (const it of interactives) if (it.marker) {
     it.marker.visible = !(act && act.kind === it.kind);
     it.marker.position.y = 2.2 + Math.sin(t * 2.4 + it.x) * 0.15; it.marker.material.rotation = Math.sin(t * 1.5 + it.z) * 0.3;
