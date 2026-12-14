@@ -62,7 +62,7 @@
       const big = o.bigStep ? (v - o.min) % o.bigStep === 0 : true;
       s += `<line x1="${X(v)}" y1="${y - (big ? 10 : 6)}" x2="${X(v)}" y2="${y + (big ? 10 : 6)}" stroke="${C.ink}" stroke-width="2"/>`;
       if ((o.labels === 'all' && big) || (Array.isArray(o.labels) && o.labels.includes(v)))
-        s += `<text x="${X(v)}" y="${y + 32}" text-anchor="middle" font-size="18" fill="${C.ink}">${v}</text>`;
+        s += `<text x="${X(v)}" y="${y + 32}" text-anchor="middle" font-size="22" font-weight="bold" fill="${C.ink}">${v}</text>`;
     }
     const hops = o.hops || [], dt = Math.min(.9, 6 / Math.max(1, hops.length));
     let rider = '', sum = [], H = 110;
@@ -71,9 +71,9 @@
       const col = c || (i % 2 ? C.fill2 : C.fill), d0 = (.3 + i * dt).toFixed(2), d1 = (.3 + i * dt + dt * .7).toFixed(2);
       s += `<path class="draw" pathLength="1" style="animation-delay:${d0}s" d="M${xa},${y - 4} Q${mid},${y - hgt * 2} ${xb},${y - 4}" fill="none" stroke="${col}" stroke-width="4"/>`;
       s += `<circle class="pop" style="animation-delay:${d1}s" cx="${xb}" cy="${y - 4}" r="5" fill="${col}"/>`;
-      s += `<text class="pop" style="animation-delay:${d1}s" x="${mid}" y="${y - hgt - 6}" text-anchor="middle" font-size="16" font-weight="bold" fill="${col}">${t}</text>`;
-      s += `<text class="pop" style="animation-delay:${d1}s" x="${xb}" y="${y + 32}" text-anchor="middle" font-size="16" fill="${C.ink}">${b}</text>`;
-      if (i === 0) s += `<text x="${xa}" y="${y + 32}" text-anchor="middle" font-size="16" fill="${C.ink}">${a}</text>`;
+      s += `<text class="pop" style="animation-delay:${d1}s" x="${mid}" y="${y - hgt - 6}" text-anchor="middle" font-size="20" font-weight="bold" fill="${col}">${t}</text>`;
+      s += `<text class="pop" style="animation-delay:${d1}s" x="${xb}" y="${y + 32}" text-anchor="middle" font-size="20" fill="${C.ink}">${b}</text>`;
+      if (i === 0) s += `<text x="${xa}" y="${y + 32}" text-anchor="middle" font-size="20" fill="${C.ink}">${a}</text>`;
       // Pandan skuttar med i varje hopp (SMIL, så den följer bågen)
       if (o.rider !== false) {
         if (i === 0) rider += `<animateMotion begin="0s" dur="0.01s" fill="freeze" path="M${xa},${y - 20} L${xa},${y - 20}"/>`;

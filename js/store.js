@@ -6,7 +6,7 @@
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const fresh = () => ({
     name: '', mascot: '', startDone: false, placement: {}, levels: {}, stars: 0,
-    log: [], prizes: ['', '', ''], earned: [], sessions: {}, skills: {}
+    log: [], prizes: ['', '', ''], earned: [], sessions: {}, skills: {}, focus: []
   });
   const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || 'null') || d; } catch (e) { return d; } };
 
@@ -56,7 +56,7 @@
       saveMeta(); return true;
     },
     logAnswer(t, ok, firstTry, mode, won) {
-      S.log.push({ d: today(), a: t.area, l: t.level, ok, f: firstTry, tag: t.tag, m: mode });
+      S.log.push({ d: today(), a: t.area, l: t.level, ok, f: firstTry, tag: t.tag, ty: t.ty, m: mode });
       if (ok) S.stars += won !== undefined ? won : 2;
       S.sessions[today()] = (S.sessions[today()] || 0) + 1;
       save();

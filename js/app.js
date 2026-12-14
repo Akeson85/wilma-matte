@@ -51,6 +51,7 @@
         <div class="statrow"><button class="pill player" data-go="players">👤 ${kidName()} · byt spelare</button><span class="pill">🎋 ${Store.s.stars} bambu</span><span class="pill">🔥 ${st} ${st === 1 ? 'dag' : 'dagar'} i rad</span><span class="pill">🏅 ${Store.s.earned.length} av 21 prov</span></div>
         ${Store.s.startDone ? '' : '<button class="btn big primary" data-start>🚀 Gör startkollen</button>'}
         <button class="btn big house" data-house>🏠 Gå in i pandahuset</button>
+        ${focusList().length ? `<div class="focusrow"><b>⭐ Träna extra:</b>${focusList().map(f => { const [ar, ty, l] = f.split('.'); const t = Tasks.typeOf(+ar, ty); return t ? `<button class="pill fbtn" data-practice="${ar}-${l}-${ty}">${MEDAL[l]} ${t.icon} ${t.name}</button>` : ''; }).join('')}</div>` : ''}
         <div class="areas">
           ${A.map(a => `<button class="area" style="--c:${a.color}" data-area="${a.id}">
             <span class="aicon">${a.icon}</span><span class="aname">${a.name}</span>
@@ -86,7 +87,7 @@
           <div class="level ${L.passed ? 'done' : ''}">
             <div class="lhead"><span class="medal ${L.passed ? '' : 'dim'}">${MEDAL[l]}</span><b>${LV[l]}</b>${rec === l && !L.passed ? '<span class="tag">Börja här</span>' : ''}</div>
             <p>${LEVEL_DESC[id][l]}</p>
-            <button class="btn primary" data-practice="${id}-${l}">Öva</button>
+            <button class="btn primary" data-go="types:${id}-${l}">Öva</button>
             <button class="btn ${ex.ok ? 'gold' : 'locked'}" ${ex.ok ? `data-exam="${id}-${l}"` : 'disabled'}>🏆 ${L.passed ? 'Gör provet igen' : 'Prov'}</button>
             ${ex.ok ? '' : `<small>${ex.why}</small>`}
           </div>`; }).join('')}
@@ -94,10 +95,30 @@
     bind();
   }
 
+  // ---------- Välj uppgiftstyp ----------
+  // Blandat (som förut) eller en enda typ, t.ex. "Vad fattas?". Föräldern kan stjärnmärka typer i föräldravyn.
+  const focusList = () => (Store.s.focus = Store.s.focus || []);
+  const isFocus = (ar, l, ty) => focusList().includes(`${ar}.${ty}.${l}`);
+  function types(ar, l) {
+    const a = A.find(x => x.id === ar);
+    const list = Tasks.typesAt(ar, l).slice().sort((x, y) => isFocus(ar, l, y.id) - isFocus(ar, l, x.id));
+    app().innerHTML = `${topbar('area:' + ar)}
+      <h2 class="title" style="color:${a.color}">${MEDAL[l]} ${a.icon} ${a.name}</h2>
+      <p class="center hint">Vad vill du träna på?</p>
+      <div class="types" style="--c:${a.color}">
+        <button class="ttile mixed" data-practice="${ar}-${l}"><span class="ticon">🎲</span><span class="tname">Blandat</span><span class="tex">Lite av allt</span></button>
+        ${list.map(t => `<button class="ttile ${isFocus(ar, l, t.id) ? 'focus' : ''}" data-practice="${ar}-${l}-${t.id}">
+          ${isFocus(ar, l, t.id) ? '<span class="tbadge">⭐ Träna extra</span>' : t.star ? '<span class="tbadge soft">👩‍🏫 Fröken tipsar</span>' : ''}
+          <span class="ticon">${t.icon}</span><span class="tname">${t.name}</span>${t.ex[l] ? `<span class="tex">${t.ex[l]}</span>` : ''}</button>`).join('')}
+      </div>`;
+    bind();
+  }
+  const typeName = (ar, ty) => { const t = ty && Tasks.typeOf(ar, ty); return t ? `${t.icon} ${t.name}` : ''; };
+
   // ---------- Spela ----------
   let P = null; // aktuell session
-  function startSession(mode, tasks, area, level) {
-    P = { mode, tasks, i: 0, area, level, attempt: 1, correct: 0, wrong: [], input: '', firstTryOk: 0, part: 0,
+  function startSession(mode, tasks, area, level, type) {
+    P = { mode, tasks, i: 0, area, level, type: type || '', attempt: 1, correct: 0, wrong: [], input: '', firstTryOk: 0, part: 0,
       scaf: mode === 'practice' || mode === 'key', stage: null, shown: false };
     renderTask();
   }
@@ -114,7 +135,7 @@
     const st = helpStep(t);
     const showVis = P.shown && st.visual;
     const parthint = t.parts ? (P.stage < 2 || P.shown ? `<div class="sub parthint">👉 ${t.parts[P.part].hint}</div>` : `<div class="sub parthint">${t.parts.length > 1 ? '💪 Skriv mellanleden själv' : t.sub || ''}</div>`) : '';
-    const title = P.mode === 'exam' ? `🏆 ${LV[P.level]}-prov` : P.mode === 'start' ? '🚀 Startkoll' : P.mode === 'key' ? '🔑 Nyckeluppgift' : `Öva ${LV[P.level]}`;
+    const title = P.mode === 'exam' ? `🏆 ${LV[P.level]}-prov` : P.mode === 'start' ? '🚀 Startkoll' : P.mode === 'key' ? '🔑 Nyckeluppgift' : `Öva ${LV[P.level]}${P.type ? ` · ${typeName(P.area, P.type)}` : ''}`;
     const dots = P.tasks.map((_, k) => `<span class="dot ${k < P.i ? 'past' : k === P.i ? 'now' : ''}"></span>`).join('');
     app().innerHTML = `${topbar(P.mode === 'start' || P.mode === 'key' ? 'home' : 'area:' + P.area)}
       <div class="play">
@@ -278,7 +299,7 @@
     P.wrong.push(t);
     fb.innerHTML = `<div class="card scene">${mix('think', 80)}<div><p>Svaret är <b>${esc(target)}</b>${t.parts ? ` (${t.steps[t.steps.length - 1].text})` : ''}. Vi tar en liknande uppgift lite senare!</p>
       <button class="btn primary" id="cont">Fortsätt</button></div></div>`;
-    P.tasks.push(Tasks.make(t.area, t.level));
+    P.tasks.push(Tasks.make(t.area, t.level, t.pick));
     $('#cont').onclick = next;
   }
 
@@ -346,7 +367,8 @@
       app().innerHTML = `${topbar('area:' + ar)}<div class="result">${mix('party', 140)}
         <h2>Bra kämpat!</h2><p class="big">${score} av ${base} rätt på första försöket</p>
         ${ex.ok && !Store.lv(ar, level).passed ? `<p>Du kan göra ${LV[level]}-provet nu om du vill!</p><button class="btn gold big" data-exam="${ar}-${level}">🏆 Gör provet</button>` : ''}
-        <button class="btn primary big" data-practice="${ar}-${level}">Öva igen</button>
+        <button class="btn primary big" data-practice="${ar}-${level}${P.type ? '-' + P.type : ''}">Öva igen${P.type ? ` (${typeName(ar, P.type)})` : ''}</button>
+        <button class="btn ghost" data-go="types:${ar}-${level}">Välj annat att träna</button>
         <button class="btn ghost" data-go="home">Till start</button></div>`;
       if (score >= 8) confetti();
       return bind();
@@ -432,7 +454,7 @@
     const areaStats = A.map(a => { const r = recent.filter(x => x.a === a.id && x.m !== 'start'); const firsts = r.filter(x => x.f); const ok = firsts.filter(x => x.ok).length; return { a, n: firsts.length, pct: firsts.length ? Math.round(ok / firsts.length * 100) : null }; });
     const tagCount = {}; recent.filter(x => !x.ok && x.f).forEach(x => tagCount[x.tag] = (tagCount[x.tag] || 0) + 1);
     const topTags = Object.entries(tagCount).sort((a, b) => b[1] - a[1]).slice(0, 6);
-    const tabs = [['overview', 'Översikt'], ['errors', 'Träna på'], ['prizes', 'Priser'], ['players', 'Spelare'], ['settings', 'Inställningar']];
+    const tabs = [['overview', 'Översikt'], ['focus', '⭐ Välj träning'], ['errors', 'Vanliga fel'], ['prizes', 'Priser'], ['players', 'Spelare'], ['settings', 'Inställningar']];
     let body = '';
     if (tab === 'overview') body = `
       <h3>Aktivitet senaste 14 dagarna</h3>
@@ -446,6 +468,12 @@
     if (tab === 'errors') body = `<h3>Vanligaste felen senaste 30 dagarna</h3>
       ${topTags.length ? topTags.map(([tag, n]) => `<div class="card soft tip"><div><b>${Tasks.TAGS[tag][0]}</b> <span class="pill">${n} fel</span><p>💡 ${Tasks.TAGS[tag][1]}</p></div></div>`).join('') : '<p>Inga fel ännu. Snyggt!</p>'}
       <p class="hint">Tipsen kommer från föräldraguiden. Ett fel räknas när första svaret var fel.</p>`;
+    if (tab === 'focus') {
+      const tyStat = (ar, ty) => { const r = recent.filter(x => x.a === ar && x.ty === ty && x.f && x.m !== 'start'); const ok = r.filter(x => x.ok).length; return r.length ? `<span class="pill ${ok / r.length >= .8 ? 'good' : ok / r.length >= .6 ? 'mid' : 'low'}">${Math.round(ok / r.length * 100)} % rätt direkt (${r.length})</span>` : '<span class="pill dim">ej tränat</span>'; };
+      body = `<h3>Välj vad ${kidName()} ska träna extra på</h3>
+      <p class="hint">Tryck på en nivå för att stjärnmärka typen. Stjärnmärkta typer syns som knappar på startsidan (⭐ Träna extra) och överst när hon väljer vad hon vill öva. Siffrorna gäller de senaste 30 dagarna. 👩‍🏫 = det fröken pekat på.</p>
+      ${A.map(a => `<div class="card soft fgroup"><h4>${a.icon} ${a.name}</h4>${Tasks.TYPES[a.id].map(t => `<div class="frow"><span class="fname">${t.icon} ${t.name}${t.star ? ' 👩‍🏫' : ''}</span>${tyStat(a.id, t.id)}<span class="flevels">${[0, 1, 2].map(l => t.lv[l].length ? `<button class="btn small ${isFocus(a.id, l, t.id) ? 'gold' : 'ghost'}" data-focus="${a.id}.${t.id}.${l}" title="${esc(t.ex[l])}">${MEDAL[l]} ${LV[l]}</button>` : '<span class="fempty"></span>').join('')}</span></div>`).join('')}</div>`).join('')}`;
+    }
     if (tab === 'prizes') body = `<h3>Priser per nivå</h3><p class="hint">Visas för ${kidName()} när hon klarar ett prov för första gången.</p>
       ${[0, 1, 2].map(l => `<label class="field">${MEDAL[l]} ${LV[l]}-prov<input data-prize="${l}" value="${esc(s.prizes[l] || '')}" placeholder="t.ex. ${['välja middag', 'bio tillsammans', 'ett nytt spel'][l]}"></label>`).join('')}
       <button class="btn primary" id="saveprize">Spara priser</button>
@@ -484,6 +512,7 @@
     app().querySelectorAll('[data-ptab]').forEach(b => b.onclick = () => parent(b.dataset.ptab));
     const on = (id, f) => { const e = $('#' + id); if (e) e.onclick = f; };
     on('saveprize', () => { app().querySelectorAll('[data-prize]').forEach(i => s.prizes[+i.dataset.prize] = i.value.trim()); Store.save(); parent('prizes'); });
+    app().querySelectorAll('[data-focus]').forEach(b => b.onclick = () => { const f = focusList(), k = b.dataset.focus, i = f.indexOf(k); if (i >= 0) f.splice(i, 1); else f.push(k); Store.save(); const y = window.scrollY; parent('focus'); window.scrollTo(0, y); });
     app().querySelectorAll('[data-given]').forEach(c => c.onchange = () => { s.earned[+c.dataset.given].given = c.checked; Store.save(); });
     const ta = $('#ttsauto'); if (ta) ta.onchange = () => { s.tts = ta.checked; Store.save(); };
     const showTts = () => { const el = $('#ttsinfo'); if (!el) return; const i = Speak.info();
@@ -508,19 +537,23 @@
       <p>Välj område och nivå. Bladet får 12 nya uppgifter varje gång, och facit kommer på sista sidan.</p>
       <label class="field">Område<select id="parea">${A.map(a => `<option value="${a.id}">${a.icon} ${a.name}</option>`).join('')}</select></label>
       <label class="field">Nivå<select id="plevel">${LV.map((l, i) => `<option value="${i}">${MEDAL[i]} ${l}</option>`).join('')}</select></label>
+      <label class="field">Typ av uppgifter<select id="ptype"></select></label>
       <button class="btn primary big" id="mk">Skapa blad</button></div>`;
-    $('#mk').onclick = () => printSheet(+$('#parea').value, +$('#plevel').value);
+    const fillTypes = () => { $('#ptype').innerHTML = `<option value="">🎲 Blandat</option>` + Tasks.typesAt(+$('#parea').value, +$('#plevel').value).map(t => `<option value="${t.id}">${t.icon} ${t.name}</option>`).join(''); };
+    $('#parea').onchange = fillTypes; $('#plevel').onchange = fillTypes; fillTypes();
+    $('#mk').onclick = () => printSheet(+$('#parea').value, +$('#plevel').value, $('#ptype').value);
     bind();
   }
-  function printSheet(areaId, level) {
+  function printSheet(areaId, level, type) {
     const a = A.find(x => x.id === areaId);
-    const tasks = Tasks.makeSet(areaId, level, 12);
+    const tasks = Tasks.makeSet(areaId, level, 12, { type });
+    const tn = type ? ` – ${Tasks.typeOf(areaId, type).name}` : '';
     const sheet = document.createElement('div'); sheet.id = 'print';
-    sheet.innerHTML = `<div class="sheet"><div class="shead"><h1>${a.icon} ${a.name} – ${LV[level]}</h1><span>Namn: ____________ Datum: ________</span></div>
+    sheet.innerHTML = `<div class="sheet"><div class="shead"><h1>${a.icon} ${a.name} – ${LV[level]}${tn}</h1><span>Namn: ____________ Datum: ________</span></div>
       <p class="sinfo">Rita gärna hur du tänker i rutan!</p>
       <div class="sgrid">${tasks.map((t, i) => `<div class="stask"><b>${i + 1}.</b> ${t.prompt}${t.sub ? `<div class="ssub">${t.sub}</div>` : ''}${t.visual ? `<div class="svis">${t.visual}</div>` : ''}
         ${t.choices ? `<div class="sch">${t.choices.map(c => `<span>☐ ${esc(c)}</span>`).join('')}</div>` : '<div class="sans">Svar: ________</div>'}</div>`).join('')}</div></div>
-      <div class="sheet facit"><h2>Facit – ${a.name} ${LV[level]}</h2><ol>${tasks.map(t => `<li>${esc(t.answer)} <small>(${t.steps.map(s => s.text).join(' ')})</small></li>`).join('')}</ol>
+      <div class="sheet facit"><h2>Facit – ${a.name} ${LV[level]}${tn}</h2><ol>${tasks.map(t => `<li>${esc(t.answer)} <small>(${t.steps.map(s => s.text).join(' ')})</small></li>`).join('')}</ol>
       <p class="sinfo">Tips: Fråga "hur tänkte du?" på ett par uppgifter, även de rätta.</p></div>`;
     document.body.appendChild(sheet);
     document.body.classList.add('printing');
@@ -538,13 +571,14 @@
     if (where === 'print') return printMenu();
     if (where === 'players') return players();
     if (where.startsWith('area:')) return area(+where.slice(5));
+    if (where.startsWith('types:')) { const [ar, l] = where.slice(6).split('-').map(Number); return types(ar, l); }
   }
   function bind() {
     app().querySelectorAll('[data-go]').forEach(b => b.onclick = () => go(b.dataset.go));
     app().querySelectorAll('[data-area]').forEach(b => b.onclick = () => go('area:' + b.dataset.area));
     app().querySelectorAll('[data-house]').forEach(b => b.onclick = () => House.enter());
     app().querySelectorAll('[data-start]').forEach(b => b.onclick = () => startSession('start', Tasks.startCheck()));
-    app().querySelectorAll('[data-practice]').forEach(b => b.onclick = () => { const [ar, l] = b.dataset.practice.split('-').map(Number); startSession('practice', Tasks.makeSet(ar, l, 10), ar, l); });
+    app().querySelectorAll('[data-practice]').forEach(b => b.onclick = () => { const [ar, l, ty] = b.dataset.practice.split('-'); startSession('practice', Tasks.makeSet(+ar, +l, 10, { type: ty }), +ar, +l, ty); });
     app().querySelectorAll('[data-exam]').forEach(b => b.onclick = () => { const [ar, l] = b.dataset.exam.split('-').map(Number); startSession('exam', Tasks.examSet(ar, l), ar, l); });
   }
 
