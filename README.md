@@ -7,6 +7,7 @@ En webbapp för matte i åk 2 enligt Lgr22, byggd för att visa *varför* uträk
 - **7 områden × 3 nivåer** (Brons, Silver, Guld): Tal och tiotal, Plus och minus, Gånger och delat, Bråk och delar, Likheter och mönster, Form/mätning/tid, Tabeller och chans.
 - **Bilder som visar tänkandet:** tioramar, buntar om tio, tallinjer med hopp, rutnät, balansvåg, pizzor, klocka, linjal och stapeldiagram.
 - **Fel svar:** Pandan Mix (som barnet kan döpa om) gör samma misstag i en rolig scen, och sedan blir det ett nytt försök. Vid andra felet går man igenom lösningen steg för steg.
+- **Välj vad du vill träna:** Under varje nivå kan man välja 🎲 Blandat eller en enda uppgiftstyp, till exempel ❓ Vad fattas? (17 = 15 + ___), 🔟 Tiotalsövergång eller ↔️ Skillnad på tallinjen. I föräldravyn (⭐ Välj träning) kan föräldern stjärnmärka typer. De syns då som knappar på startsidan och överst i valet, och där står också hur stor del barnet klarat direkt per typ. Utskrifterna kan också göras för en enda typ.
 - **Startkoll:** 14 uppgifter som visar var i varje område barnet ska börja.
 - **Prov:** 10 uppgifter, minst 8 rätt. Ett av dem är en "hur kan man tänka?"-fråga. Ett klarat prov ger en medalj och visar priset som föräldern har skrivit in.
 - **Föräldravy (PIN-kod):** aktivitet per dag, säkerhet per område, de vanligaste felen med tips från föräldraguiden, priser och säkerhetskopia.

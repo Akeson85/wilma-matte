@@ -417,14 +417,211 @@
       steps: [{ text: `Rätt sätt: ${s.answer}.` }] }));
   }
 
+  // ---------- Fler uppgifter, så att varje uppgiftstyp finns på flera nivåer (dec 2026) ----------
+  // Läggs sist i varje nivå så att gamla index (och sparad arbetsgång per typ) inte flyttas.
+  function via10Plus(a, b) {
+    const up = a - a % 10 + 10, r = a + b - up;
+    return T({ prompt: `${a} + ${b} = ?`, sub: `Hoppa först upp till ${up}.`, answer: a + b, tag: 'via10', visual: a < 10 ? V.tenFrames(a, b) : '',
+      scene: `Mix glömde att det blev ett nytt tiotal och skrev ${a + b - 10}. Tian rymde ut genom fönstret! 🪟 Hoppa först upp till ${up}, sedan resten.`,
+      steps: [{ text: `Hoppa till ${up}: ${a} + ${up - a} = ${up}.`, visual: V.numberLine({ min: a - 1, max: a + b + 1, labels: [a, up], hops: [[a, up, '+' + (up - a)], [up, a + b, '+' + r]] }) }, { text: `${b} är ${up - a} och ${r}. ${up} + ${r} = ${a + b}.` }] });
+  }
+  function fracCompare(pairs) {
+    const [a, b] = shuffle(pick(pairs)), big = Math.min(a, b), small = Math.max(a, b);
+    return T({ prompt: `Vilken bit är störst?`, sub: `Båda pizzorna är lika stora.`, visual: V.pizza(a, 1) + V.pizza(b, 1), choices: [`1/${a}`, `1/${b}`], answer: `1/${big}`, tag: 'brak_jamfor',
+      scene: `Mix valde 1/${small} "för ${small} är mer än ${big}!" och fick en pytteliten bit. Mix mage kurrade hela dagen! 🍕 Ju fler som delar, desto mindre bit.`,
+      steps: [{ text: `Räkna bitarna. Fler bitar betyder mindre bitar.`, visual: V.pizzaAnim(a, 1) + V.pizzaAnim(b, 1) }, { text: `Färre delar ger större bitar: 1/${big}.` }] });
+  }
+  function skipSeq(s, st) {
+    const seq = [0, 1, 2, 3].map(i => st + i * s);
+    return T({ prompt: `Vilket tal kommer sedan? ${seq.join(', ')}, ?`, sub: `Talen hoppar lika långt varje gång.`, answer: st + 4 * s, tag: 'monster',
+      scene: `Mix hoppade på stenar över en bäck, alltid ${s} i taget. Men nu tog Mix ett för kort hopp och plaskade i vattnet! 💦`,
+      steps: [{ text: `Titta hur långt talen hoppar varje gång.`, visual: V.numberLine({ min: seq[0], max: seq[3] + s, step: s, labels: [seq[0]], hops: [[seq[0], seq[1], '+' + s], [seq[1], seq[2], '+' + s], [seq[2], seq[3], '+' + s]] }) }, { text: `${seq[3]} + ${s} = ${st + 4 * s}.` }] });
+  }
+
+  // 1. Tal och tiotal
+  a1[0].push(
+    // 3: jämföra 0–20
+    () => { const a = R(2, 20); let b = R(2, 20); if (a === b) b = a < 20 ? a + 1 : a - 1; const big = Math.max(a, b), sm = Math.min(a, b); return T({ prompt: `Vilket tal är störst?`, sub: `Talet som ligger längst bort från 0 på tallinjen är störst.`, choices: [String(a), String(b)], answer: big, tag: 'jamfora',
+      scene: `Mix valde ${sm} och fick den minsta glassen i hela glasskiosken! 🍦 Titta på tallinjen: ${big} ligger längre bort från 0.`,
+      steps: [{ text: `Leta upp båda talen på tallinjen.`, visual: V.numberLine({ min: 0, max: 20, labels: [0, a, b, 20], hops: [[0, sm, sm], [sm, big, '+' + (big - sm)]] }) }, { text: `${big} ligger längre bort. ${big} är störst.` }] }); },
+    // 4: tiotal och ental 11–19
+    () => { const o = R(1, 9); return T({ prompt: `1 tiotal och ${o} ental. Vilket tal är det?`, sub: `En bunt = 10 pinnar.`, visual: V.bundles(0, 1, o), answer: 10 + o, tag: 'tiotal',
+      scene: `Mix räknade bunten som en enda pinne och fick ${1 + o}. Men en bunt är ju 10 pinnar! 🥢`,
+      steps: [{ text: `Bunten är 10. Räkna vidare med de lösa: 11, 12 …`, visual: V.bundles(0, 1, o, true) }, { text: `10 och ${o} är ${10 + o}.` }] }); },
+    // 5: tiokamrater som likhet
+    () => { const n = R(1, 9); return T({ prompt: `${n} + ___ = 10`, sub: `Vilket tal och ${n} blir 10 tillsammans?`, visual: V.tenFrames(n), answer: 10 - n, tag: 'tiokamrat',
+      scene: `Mix lade i för många ägg och kartongen gick inte att stänga! 🥚 Räkna de tomma rutorna, de visar vad som fattas till 10.`,
+      steps: [{ text: `Fyll de tomma rutorna och räkna.`, visual: V.fillAnim(n, 10 - n, 1) }, { text: `${n} + ${10 - n} = 10. De är tiokamrater.` }] }); }
+  );
+  a1[1].push(
+    // 4: tiotal till 100
+    () => { const t = R(1, 9) * 10; return T({ prompt: `${t} + ___ = 100`, sub: `Tänk tiokamrater: ${t / 10} tior och hur många tior blir 10 tior?`, visual: V.bundles(0, t / 10, 0), answer: 100 - t, tag: 'tiokamrat',
+      scene: `Mix tänkte ${t / 10} + ${10 - t / 10} = 10 men skrev bara ${10 - t / 10}. Då kom Mix inte ens till ${t + 10}! 😮 Det är tior: ${10 - t / 10} tior = ${100 - t}.`,
+      steps: [{ text: `${t / 10} + ${10 - t / 10} = 10, så ${t / 10} tior och ${10 - t / 10} tior blir 10 tior.`, visual: V.numberLine({ min: 0, max: 100, step: 10, labels: [0, t, 100], hops: [[t, 100, '+' + (100 - t)]] }) }, { text: `${t} + ${100 - t} = 100.` }] }); },
+    // 5: dela upp ett tvåsiffrigt tal
+    () => { let n = R(21, 98); if (n % 10 === 0) n++; const t = n - n % 10, o = n % 10, first = Math.random() < .5; return T({ prompt: first ? `${n} = ${t} + ___` : `${n} = ___ + ${o}`, sub: `Dela upp talet i tiotal och ental.`, visual: V.bundles(0, t / 10, o), answer: first ? o : t, tag: 'tiotal',
+      scene: `Mix skrev ${first ? n - t + 10 : t / 10} och då blev det inte ${n}. Pinnarna rullade ner från bordet! 🥢 ${t / 10} buntar är ${t}, och de lösa pinnarna är ${o}.`,
+      steps: [{ text: `${n} är ${t / 10} tiotal och ${o} ental.`, visual: V.bundles(0, t / 10, o, true) }, { text: `${n} = ${t} + ${o}.` }] }); }
+  );
+  a1[2].push(
+    // 3: jämföra tresiffriga tal
+    () => { const a = R(101, 989); let b = Math.random() < .5 ? a - a % 100 + R(0, 99) : R(101, 989); if (b === a) b = a + 10; const right = a > b ? '>' : '<'; return T({ prompt: `Vilket stämmer?`, sub: `Jämför hundratalen först. Är de lika, jämför tiotalen.`, choices: [`${a} < ${b}`, `${a} = ${b}`, `${a} > ${b}`], answer: `${a} ${right} ${b}`, tag: 'jamfora',
+      scene: `Mix tittade bara på sista siffran och bytte bort ${Math.max(a, b)} kronor mot ${Math.min(a, b)}. Snopet! 😅 Börja alltid med hundratalen.`,
+      steps: [{ text: `Hundratal: ${Math.floor(a / 100)} och ${Math.floor(b / 100)}.${Math.floor(a / 100) === Math.floor(b / 100) ? ` Lika! Tiotal: ${Math.floor(a / 10) % 10} och ${Math.floor(b / 10) % 10}.` : ''}`, visual: V.bundles(Math.floor(a / 100), Math.floor(a / 10) % 10, a % 10) + V.bundles(Math.floor(b / 100), Math.floor(b / 10) % 10, b % 10) }, { text: `${a} ${right} ${b}.` }] }); },
+    // 4: dela upp ett tresiffrigt tal
+    () => { const h = R(1, 9), t = R(1, 9), o = R(1, 9), n = h * 100 + t * 10 + o; return T({ prompt: `${n} = ${h * 100} + ___ + ${o}`, sub: `Hundratal, tiotal och ental för sig.`, visual: V.bundles(h, t, o), answer: t * 10, tag: 'tiotal',
+      scene: `Mix skrev ${t} på tomraden, men ${t} betyder ju ${t} tior! Tornet blev ${n - t * 10 + t} högt i stället för ${n}. 🏗️`,
+      steps: [{ text: `${n} är ${h} hundratal, ${t} tiotal och ${o} ental.`, visual: V.bundles(h, t, o, true) }, { text: `${t} tiotal = ${t * 10}. ${n} = ${h * 100} + ${t * 10} + ${o}.` }] }); },
+    // 5: hundrakamrater
+    () => { let a = R(11, 89); if (a % 10 === 0) a += 3; const up = a - a % 10 + 10, wrong = (10 - Math.floor(a / 10)) * 10 + (10 - a % 10); return T({ prompt: `${a} + ___ = 100`, sub: `Hoppa först upp till helt tiotal.`, answer: 100 - a, tag: 'tiokamrat', visual: V.numberLine({ min: 0, max: 100, step: 10, labels: [0, 100], arrow: a }),
+      scene: `Mix tog tiokamrater på både tiotalen och entalen och fick ${wrong}. Då blev det 110! 🤯 Hoppa upp till ${up} först, sedan tiohopp till 100.`,
+      steps: [{ text: `Först ${up - a} upp till ${up}, sedan ${100 - up} till 100.`, visual: V.numberLine({ min: a - 3, max: 100, labels: [a, up, 100], hops: [[a, up, '+' + (up - a), V.C.fill], [up, 100, '+' + (100 - up), V.C.fill2]] }) }, { text: `${up - a} + ${100 - up} = ${100 - a}.` }] }); }
+  );
+
+  // 2. Plus och minus
+  a2[0].push(
+    oe.resPlus, oe.plusMiss, // 3, 4: vad fattas
+    // 5: hela tiotal (10 + 4, 14 − 4)
+    () => { const o = R(1, 9), plus = Math.random() < .5; return T({ prompt: plus ? `10 + ${o} = ?` : `${10 + o} − ${o} = ?`, sub: `En bunt = 10.`, visual: V.bundles(0, 1, o), answer: plus ? 10 + o : 10, tag: 'tiotalsplus',
+      scene: plus ? `Mix räknade bunten som en enda pinne och fick ${1 + o}. 🥢 En bunt är 10!` : `Mix tog bort bunten i stället för de lösa pinnarna och fick ${o}. 🙃 Ta bort de ${o} lösa, då är bunten kvar.`,
+      steps: [{ text: plus ? `Bunten är 10, sedan ${o} lösa: ${10 + o}.` : `${10 + o} är en bunt och ${o} lösa. Ta bort de lösa.`, visual: V.bundles(0, 1, o, true) }, { text: plus ? `10 + ${o} = ${10 + o}.` : `${10 + o} − ${o} = 10.` }] }); },
+    // 6: tiotalsövergång, lätt (9 + 4, 8 + 5)
+    () => { const a = pick([8, 9]); return via10Plus(a, R(11 - a, 6)); }
+  );
+  a2[1].push(
+    oe.plusMiss, oe.resMinus, oe.minusFirst, // 7, 8, 9: vad fattas
+    // 10: tal-familj till 20
+    () => { const a = R(5, 9), b = R(11 - a, 9), s = a + b, takeA = Math.random() < .5; return T({ prompt: `Om ${a} + ${b} = ${s}, vad är då ${s} − ${takeA ? a : b}?`, sub: `Plus och minus hör ihop. Du behöver inte räkna om.`, answer: takeA ? b : a, tag: 'familj', visual: V.tenFrames(a, b),
+      scene: `Mix började räkna från noll fast svaret redan stod i uppgiften. Mix blev så trött att Mix somnade på bambun! 😴 ${s} är ${a} och ${b}. Tar man bort den ena delen finns den andra kvar.`,
+      steps: [{ text: `${s} är ${a} och ${b}. Ta bort ${takeA ? a : b}.`, visual: V.tenFrames(a, b) }, { text: `Kvar blir ${takeA ? b : a}. ${a} + ${b} = ${s}, ${s} − ${a} = ${b}, ${s} − ${b} = ${a}.` }] }); }
+  );
+  a2[2].push(
+    oe.diffDiff, oe.mixed, oe.diffFirst, // 5, 6, 7: vad fattas
+    // 8: tiotalsövergång med tvåsiffriga (38 + 5)
+    () => { const a = R(2, 8) * 10 + R(5, 9); return via10Plus(a, R(11 - a % 10, 9)); },
+    // 9: tiotalsövergång bakåt (43 − 6)
+    () => { const a = R(3, 9) * 10 + R(1, 5), b = R(a % 10 + 1, 9), down = a - a % 10; return T({ prompt: `${a} − ${b} = ?`, sub: `Hoppa först ner till ${down}.`, answer: a - b, tag: 'via10',
+      scene: `Mix vände på det och räknade ${b} − ${a % 10} i stället. Då blev svaret för stort och Mix fick bära hem för många kakor! 🍪 Hoppa ner till ${down} först, sedan resten.`,
+      steps: [{ text: `Först ${a % 10} ner till ${down}, sedan ${b - a % 10} till.`, visual: V.numberLine({ min: a - b - 1, max: a + 1, labels: [a, down], hops: [[a, down, '−' + a % 10], [down, a - b, '−' + (b - a % 10)]] }) }, { text: `${b} är ${a % 10} och ${b - a % 10}. ${down} − ${b - a % 10} = ${a - b}.` }] }); },
+    // 10: hela tiotal till och från tvåsiffriga (56 + 30, 86 − 30)
+    () => { const n = R(11, 69), t = R(1, 9 - Math.floor(n / 10)) * 10, plus = Math.random() < .5, m = n + t; return T({ prompt: plus ? `${n} + ${t} = ?` : `${m} − ${t} = ?`, sub: `${t} är ${tior(t / 10)}. Bara tiotalen ändras.`, answer: plus ? m : n, tag: 'tiotalsplus',
+      visual: plus ? V.bundles(0, Math.floor(n / 10), n % 10) + '<span class="plus">+</span>' + V.bundles(0, t / 10, 0) : V.bundles(0, Math.floor(m / 10), m % 10),
+      scene: `Mix ${plus ? 'lade till' : 'tog bort'} ${t / 10} från entalen och fick ${plus ? n + t / 10 : m - t / 10}. Men ${t} är ${tior(t / 10)}! 🧱`,
+      steps: [{ text: `Hoppa tiohopp ${plus ? 'framåt' : 'bakåt'}.`, visual: V.numberLine({ min: Math.min(n, m) - 2, max: Math.max(n, m) + 2, labels: [plus ? n : m], hops: Array.from({ length: t / 10 }, (_, i) => plus ? [n + i * 10, n + i * 10 + 10, '+10'] : [m - i * 10, m - i * 10 - 10, '−10']) }) }, { text: `${plus ? `${n} + ${t}` : `${m} − ${t}`} = ${plus ? m : n}.` }] }); }
+  );
+
+  // 3. Gånger och delat
+  a3[0].push(
+    // 3: lika stora grupper
+    () => { const g = R(2, 4), e = R(2, 3); return T({ prompt: `${g} skålar med ${e} jordgubbar i varje. Hur många jordgubbar är det?`, sub: `Räkna ${e} i taget.`, visual: V.groups(g, e), answer: g * e, tag: 'ganger',
+      scene: `Mix räknade bara skålarna och fick ${g}. Men jordgubbarna ligger ju i skålarna! 🍓`,
+      steps: [{ text: `${g} grupper med ${e} i varje: ${Array(g).fill(e).join(' + ')}.`, visual: V.groups(g, e) }, { text: `= ${g * e}.` }] }); }
+  );
+  a3[1].push(
+    // 3: dubbelt och hälften av större tal
+    () => { if (Math.random() < .5) { const n = R(11, 45); const t = n - n % 10, o = n % 10; return T({ prompt: `Vad är dubbelt av ${n}?`, sub: `Dubbelt av tiotalen och dubbelt av entalen.`, answer: 2 * n, tag: 'dubbelt', visual: V.bundles(0, t / 10, o),
+        scene: `Mix tog bara dubbelt av tiotalen och fick ${2 * t + o}. Entalen kände sig bortglömda! 😢 Både tiotal och ental ska bli dubbelt.`,
+        steps: [{ text: `Dubbelt av ${t} = ${2 * t}. Dubbelt av ${o} = ${2 * o}.`, visual: V.talsort(n, n) }, { text: `${2 * t} + ${2 * o} = ${2 * n}.` }] }); }
+      const h = R(3, 9) * 2 + pick([0, 20]), n = h * 2 > 98 ? 40 : h * 2; return T({ prompt: `Vad är hälften av ${n}?`, sub: `Dela i två lika stora delar.`, answer: n / 2, tag: 'dubbelt',
+        scene: `Mix delade ${n} bambuskott med sin kompis men gav bort nästan alla! 🎋 Hälften betyder lika mycket var.`,
+        steps: [{ text: `Vilket tal blir ${n} om man tar det två gånger? ${n / 2} + ${n / 2} = ${n}.`, visual: V.numberLine({ min: 0, max: n, step: n / 2, labels: [0, n / 2, n], hops: [[0, n / 2, n / 2], [n / 2, n, n / 2]] }) }, { text: `Hälften av ${n} är ${n / 2}.` }] }); }
+  );
+  a3[2].push(
+    // 3: dela lika, textuppgift
+    () => { const g = pick([2, 3, 4, 5]), e = R(3, 8), n = g * e; return T({ prompt: `${n} kakor ska delas lika på ${g} tallrikar. Hur många kakor blir det på varje?`, sub: `Tänk: ${g} · ? = ${n}.`, answer: e, tag: 'delat',
+      scene: `Mix lade alla kakor på en tallrik. De andra tallrikarna stod tomma och såg ledsna ut! 🍪 Dela ut lika många till alla.`,
+      steps: [{ text: `Varje varv får alla ${g} tallrikar en kaka. Hur många varv blir det till ${n}?`, visual: V.numberLine({ min: 0, max: n, step: g, labels: 'all', hops: Array.from({ length: e }, (_, i) => [i * g, (i + 1) * g, '']) }) }, { text: `Det blev ${e} varv, så ${e} kakor på varje.` }] }); },
+    // 4: hoppa 3 och 4
+    () => { const s = pick([3, 4]); const r = skipSeq(s, s * R(0, 4)); r.tag = 'skutt'; return r; }
+  );
+
+  // 4. Bråk och delar
+  a4[1].push(() => fracCompare([[2, 4], [2, 3], [3, 4]])); // 3: jämföra halvor, tredjedelar, fjärdedelar
+
+  // 5. Likheter och mönster
+  a5[0].push(() => { const s = pick([1, 2, 2, 10]); return skipSeq(s, s === 10 ? R(0, 9) : R(0, 10)); }); // 5: talmönster
+
+  // 6. Form, mätning och tid
+  a6[0].push(() => { const h = R(1, 12), right = `klockan ${h}`; const w = [`klockan ${h % 12 + 1}`, `klockan ${(h + 10) % 12 + 1}`, `halv ${h % 12 + 1}`]; return T({ prompt: `Vad är klockan?`, sub: `Den korta visaren visar timmen.`, visual: V.clock(h, 0), choices: uniqChoices(right, w), answer: right, tag: 'klocka',
+    scene: `Mix läste av den långa visaren och trodde att klockan var 12. Mix åt lunch till frukost! 🥪 Den korta visaren visar timmen.`,
+    steps: [{ text: `Titta hur visarna går runt. Den korta visar timmen.`, visual: V.clockAnim(h, 0) }, { text: `Långa visaren pekar på 12: hel timme. Korta pekar på ${h}: klockan ${h}.` }] }); }); // 3: hel timme
+
+  // 7. Tabeller och chans
+  a7[0].push(() => { const d = shuffle(animals).slice(0, 3).map(x => [x[0], R(1, 7), x[1]]); if (d[0][1] === d[1][1] || d[0][1] === d[2][1] || d[1][1] === d[2][1]) { d[0][1] = 8; } const top = d.reduce((m, x) => x[1] > m[1] ? x : m); return T({ prompt: `Vilket djur valde flest barn?`, sub: `Leta efter den högsta stapeln.`, visual: V.bars(d, 8), choices: d.map(x => x[0]), answer: top[0], tag: 'diagram',
+    scene: `Mix valde det djur som stod först och köpte fel gosedjur till alla! 🧸 Flest = den högsta stapeln.`,
+    steps: [{ text: `Jämför staplarnas höjd. ${top[0][0].toUpperCase() + top[0].slice(1)} har högst stapel: ${top[1]}.` }] }); }); // 2: flest i diagram
+  a7[1].push(() => { const n = R(12, 24); return T({ prompt: `Hur många streck är det?`, sub: `En bunt med ett snedstreck är 5.`, visual: V.tally(n), answer: n, tag: 'diagram',
+    scene: `Mix räknade varje streck ett och ett och tappade bort sig vid tolv. 😵 Räkna 5, 10, 15 … och sedan de lösa.`,
+    steps: [{ text: `Räkna 5 i taget, sedan de lösa.`, visual: V.tallyAnim(n) }, { text: `Det blir ${n}.` }] }); }); // 2: fler streck
+
+  // ---------- Uppgiftstyper: barnet (eller föräldern) kan välja en typ i stället för Blandat ----------
+  // lv: index i a1..a7 per nivå. Typer utan index på en nivå visas inte på den nivån.
+  const TYPES = {
+    1: [
+      { id: 'tiokamrat', icon: '🔟', name: 'Tiokamrater', ex: ['7 + ___ = 10', '60 + ___ = 100', '35 + ___ = 100'], lv: [[0, 5], [4], [5]] },
+      { id: 'tiotal', icon: '🧱', name: 'Tiotal och ental', ex: ['1 tiotal och 4 ental', 'Hur många tiotal i 47?', '3 hundratal, 2 tiotal, 5 ental'], lv: [[4], [0, 1], [0, 1]] },
+      { id: 'delaupp', icon: '✂️', name: 'Dela upp tal', ex: ['8 är 3 och ?', '47 = 40 + ___', '365 = 300 + ___ + 5'], lv: [[1], [5], [4]] },
+      { id: 'tallinje', icon: '📏', name: 'Tallinjen', ex: ['Talet före 14', 'Vart pekar pilen? 0–100', 'Vart pekar pilen? 0–1000'], lv: [[2], [2], [2]] },
+      { id: 'jamfora', icon: '🐊', name: 'Jämföra tal', ex: ['Vilket är störst?', '41 > 29', '512 < 521'], lv: [[3], [3], [3]] }
+    ],
+    2: [
+      { id: 'vadfattas', icon: '❓', name: 'Vad fattas?', ex: ['17 = 15 + ___', '19 − ___ = 16', '12 − 9 = 10 − ___'], lv: [[3, 4], [4, 5, 7, 8, 9], [5, 6, 7]], star: true },
+      { id: 'grund', icon: '➕', name: 'Plus och minus till 20', ex: ['4 + 3', '', ''], lv: [[0, 2], [], []] },
+      { id: 'via10', icon: '🔟', name: 'Tiotalsövergång', ex: ['9 + 4', '8 + 5, 13 − 6', '38 + 5, 43 − 6'], lv: [[6], [0, 1], [8, 9]] },
+      { id: 'tiotal', icon: '🧱', name: 'Hela tiotal', ex: ['10 + 4', '40 + 30', '56 + 30'], lv: [[5], [2], [10]] },
+      { id: 'familj', icon: '👨‍👩‍👧', name: 'Plus och minus hör ihop', ex: ['3 + 5 = 8, 8 − 5 = ?', '8 + 7 = 15, 15 − 7 = ?', ''], lv: [[1], [10], []] },
+      { id: 'talsort', icon: '🧮', name: 'Talsort för sig', ex: ['', '45 + 23 = 60 + 8', '45 + 27 = 60 + 12'], lv: [[], [3], [0, 2]] },
+      { id: 'skillnad', icon: '↔️', name: 'Skillnad på tallinjen', ex: ['', '100 − 74 = 6 + 20', '52 − 27'], lv: [[], [6], [1, 3]] },
+      { id: 'overslag', icon: '🤔', name: 'Ungefär (överslag)', ex: ['', '', '38 + 41 ≈ 40 + 40'], lv: [[], [], [4]] }
+    ],
+    3: [
+      { id: 'dubbelt', icon: '👯', name: 'Dubbelt och hälften', ex: ['Dubbelt av 4', 'Dubbelt av 23', ''], lv: [[0, 1], [3], []] },
+      { id: 'hopp', icon: '🐸', name: 'Hoppa 2, 5, 10', ex: ['5, 10, 15, ?', '4 · 5', '3, 6, 9, ?'], lv: [[2], [1], [4]] },
+      { id: 'ganger', icon: '✖️', name: 'Gånger', ex: ['3 skålar med 2', '3 · 4 i rutnät', '4 · 6 = 6 · ?'], lv: [[3], [0], [0, 2]] },
+      { id: 'delat', icon: '🍪', name: 'Dela lika', ex: ['', '12 godisar på 3 pandor', '24 kakor på 4 tallrikar'], lv: [[], [2], [1, 3]] }
+    ],
+    4: [
+      { id: 'lika', icon: '🍰', name: 'Lika stora delar', ex: ['Är det halvor?', '', ''], lv: [[0], [], []] },
+      { id: 'namn', icon: '🍕', name: 'Namnge delar', ex: ['Hur många delar?', '1/3 är färgad', 'Hur många fattas?'], lv: [[1], [0, 2], [2]] },
+      { id: 'antal', icon: '🔴', name: 'Del av ett antal', ex: ['Hälften av 8', '1/4 av 12', '2/3 av 9'], lv: [[2], [1], [1]] },
+      { id: 'jamfor', icon: '⚖️', name: 'Jämföra bråk', ex: ['', '1/2 eller 1/4?', '1/3 eller 1/8?'], lv: [[], [3], [0]] }
+    ],
+    5: [
+      { id: 'vadfattas', icon: '❓', name: 'Vad fattas?', ex: ['17 = 15 + ___', '___ − 3 = 12', '12 − 9 = ___ − 4'], lv: [[0, 1, 2, 4], [0, 1, 4], [2]], star: true },
+      { id: 'balans', icon: '⚖️', name: 'Lika på båda sidor', ex: ['Väger det lika?', '12 + 3 = 8 + ___', '8 + 7 = 20 − ___'], lv: [[3], [2, 3, 5], [0, 1, 3, 5]] },
+      { id: 'monster', icon: '🔁', name: 'Talmönster', ex: ['2, 4, 6, ?', '5, 10, 15, ?', 'Hur ändras talen?'], lv: [[5], [6], [4]] },
+      { id: 'robot', icon: '🤖', name: 'Robotinstruktioner', ex: ['', '', '2 höger, 3 upp'], lv: [[], [], [6]] }
+    ],
+    6: [
+      { id: 'former', icon: '🔷', name: 'Former', ex: ['Vilken form?', 'Klot, kub, cylinder', ''], lv: [[0, 2], [3], []] },
+      { id: 'klocka', icon: '⏰', name: 'Klockan', ex: ['Hel timme', 'Hel och halv', 'Kvart i, kvart över'], lv: [[3], [0], [0, 1]] },
+      { id: 'mata', icon: '📏', name: 'Mäta längd', ex: ['Vilken är längst?', 'Mät med linjal', 'Linjalen börjar inte på 0'], lv: [[1], [1], [3]] },
+      { id: 'tid', icon: '📅', name: 'Dagar och enheter', ex: ['', 'Veckodagar', 'dl, liter, cm, meter'], lv: [[], [2], [2]] }
+    ],
+    7: [
+      { id: 'streck', icon: '✏️', name: 'Streck och räkna', ex: ['Räkna strecken', 'Fler streck', ''], lv: [[0, 1], [2], []] },
+      { id: 'diagram', icon: '📊', name: 'Läsa diagram', ex: ['Vilket djur flest?', 'Hur många fler?', 'Hur många totalt?'], lv: [[2], [0, 1], [1]] },
+      { id: 'chans', icon: '🎲', name: 'Säkert, möjligt, omöjligt', ex: ['', '', 'Kan man slå en 7:a?'], lv: [[], [], [0]] },
+      { id: 'undersok', icon: '📝', name: 'Göra en undersökning', ex: ['', '', 'Vad gör man först?'], lv: [[], [], [2]] }
+    ]
+  };
+  // Typerna som finns på en nivå
+  const typesAt = (area, level) => TYPES[area].filter(t => t.lv[level].length);
+  const typeOf = (area, id) => TYPES[area].find(t => t.id === id);
+
   const GEN = { 1: a1, 2: a2, 3: a3, 4: a4, 5: a5, 6: a6, 7: a7 };
 
-  function make(area, level) {
+  // typeId: en uppgiftstyp från TYPES, eller tomt för Blandat
+  function make(area, level, typeId) {
     // level 0..2
-    const gi = Math.floor(Math.random() * GEN[area][level].length);
+    const ty = typeId && typeOf(area, typeId);
+    const pool = ty && ty.lv[level].length ? ty.lv[level] : GEN[area][level].map((_, i) => i);
+    const gi = pick(pool);
     const t = GEN[area][level][gi]();
     t.area = area; t.level = level; t.answer = String(t.answer);
     t.gi = gi; t.type = `${area}.${level}.${t.tag || gi}.${gi}`; // uppgiftstyp för arbetsgången visa -> tillsammans -> själv
+    t.ty = ty ? ty.id : (TYPES[area].find(x => x.lv[level].includes(gi)) || {}).id; // vald uppgiftstyp (för föräldravyn)
+    t.pick = ty ? ty.id : ''; // vad barnet valde, så att en liknande uppgift blir samma typ
     t.key = t.prompt + '|' + t.answer;
     return t;
   }
@@ -440,7 +637,7 @@
     while (out.length < n && guard++ < 200) {
       let lv = level;
       if (opts.review && out.length >= n - opts.review && level > 0) lv = R(0, level - 1);
-      const t = make(area, lv);
+      const t = make(area, lv, opts.type);
       if (seen.has(t.key) && guard < 150) continue;
       seen.add(t.key); out.push(t);
     }
@@ -458,5 +655,5 @@
     return set;
   }
 
-  window.Tasks = { AREAS, LEVELS, TAGS, make, example, makeSet, startCheck, examSet, strategyTask };
+  window.Tasks = { AREAS, LEVELS, TAGS, TYPES, typesAt, typeOf, make, example, makeSet, startCheck, examSet, strategyTask };
 })();
