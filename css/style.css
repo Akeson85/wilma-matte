@@ -391,3 +391,33 @@ label.check input { width: 24px; height: 24px; }
 .frow .fempty { width: 92px; }
 .btn.small { padding: 6px 10px; font-size: .85rem; min-width: 92px; min-height: 40px; margin: 0; }
 .pill.good { background: #d8f3dc; } .pill.mid { background: #ffe8cc; } .pill.low { background: #ffd6cc; } .pill.dim { opacity: .6; }
+
+/* Större text (dec 2026): Wilma ska slippa fokusera på liten text. Gäller allt utom föräldrarnas tabeller. */
+html, body { font-size: 22px; }
+.hint { font-size: .95rem; color: #4a5a50; }
+.pill { font-size: 1rem; }
+.tag { font-size: .9rem; }
+.bubble p { font-size: 1.05rem; }
+.aname { font-size: 1.15rem; }
+.level p { font-size: 1.05rem; }
+.level small { font-size: .9rem; color: #666; }
+.card p, .card li, .mini { font-size: clamp(1.1rem, 3vh, 1.35rem); }
+.card.small { font-size: 1rem; }
+.sub { font-size: clamp(1.1rem, 3vh, 1.4rem); color: #2f4237; }
+.howbtn, .replay { font-size: 1.05rem; min-height: 46px; }
+.stagebadge { font-size: 18px; }
+.speakbtn { font-size: 19px; height: 44px; }
+.card.example .exq { font-size: 26px; }
+.ttile .tname { font-size: 1.25rem; }
+.ttile .tex { font-size: 1.05rem; color: #444; }
+.tbadge { font-size: .85rem; }
+.hcard p { font-size: 1.05rem; }
+.sitem .snm { font-size: 1.05rem; }
+.sitem .ok, .sitem .lock { font-size: .95rem; }
+.sitem .btn.sm { font-size: 1rem; }
+.hbtn span { font-size: 15px; }
+.tts-toast { font-size: 19px; }
+.testbar { font-size: 1rem; }
+@media (max-width: 600px) { html, body { font-size: 18px; } }
+@media (max-height: 650px) { .ttile { min-height: 96px; padding: 22px 10px 8px; } .ttile .ticon { font-size: 1.8rem; } }
+.prompt { font-size: clamp(1.6rem, 6vh, 2.8rem); }
